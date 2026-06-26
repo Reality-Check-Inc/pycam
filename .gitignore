@@ -13,6 +13,9 @@ dist
 build
 eggs
 *.egg-info
+.venv/
+.msys-venv/
+.gvsbuild/
 .svn
 .coverage
 .idea

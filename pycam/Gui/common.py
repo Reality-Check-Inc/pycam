@@ -52,15 +52,70 @@ WINDOWS_GTK_REGISTRY_PATH = r"SOFTWARE\Gtk+"
 WINDOWS_GTK_REGISTRY_KEY = "Path"
 WINDOWS_GTK_LIB_SUBDIR = "bin"
 
+_WINDOWS_DLL_DIRECTORY_HANDLES = []
+
+
+def _prepend_env_path(name, path):
+    if not os.path.isdir(path):
+        return
+    current_paths = [item for item in os.environ.get(name, "").split(os.pathsep) if item]
+    if path not in current_paths:
+        os.environ[name] = os.pathsep.join([path] + current_paths)
+
+
+def _add_windows_dll_directory(path):
+    if not os.path.isdir(path):
+        return
+    _prepend_env_path("PATH", path)
+    if hasattr(os, "add_dll_directory"):
+        try:
+            handle = os.add_dll_directory(path)
+        except OSError:
+            return
+        _WINDOWS_DLL_DIRECTORY_HANDLES.append(handle)
+
+
+def configure_windows_gtk_runtime():
+    if not sys.platform.startswith("win"):
+        return
+    project_dir = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)),
+                                                os.pardir, os.pardir))
+    gtk_roots = [
+        os.environ.get("PYCAM_GTK_ROOT"),
+        os.path.join(project_dir, ".gvsbuild", "gtk", "x64", "release"),
+        os.path.join(os.environ.get("SystemDrive", "C:") + os.sep, "gtk-build", "gtk", "x64",
+                     "release"),
+        os.path.join(os.environ.get("SystemDrive", "C:") + os.sep, "gtk"),
+    ]
+    for gtk_root in gtk_roots:
+        if not gtk_root:
+            continue
+        gtk_root = os.path.realpath(gtk_root)
+        _add_windows_dll_directory(os.path.join(gtk_root, "bin"))
+        _prepend_env_path("FONTCONFIG_PATH", os.path.join(gtk_root, "etc", "fonts"))
+        _prepend_env_path("GDK_PIXBUF_MODULEDIR",
+                          os.path.join(gtk_root, "lib", "gdk-pixbuf-2.0", "2.10.0", "loaders"))
+        gdk_pixbuf_cache = os.path.join(gtk_root, "lib", "gdk-pixbuf-2.0", "2.10.0",
+                                        "loaders.cache")
+        if os.path.exists(gdk_pixbuf_cache):
+            os.environ.setdefault("GDK_PIXBUF_MODULE_FILE", gdk_pixbuf_cache)
+        _prepend_env_path("GI_TYPELIB_PATH", os.path.join(gtk_root, "lib", "girepository-1.0"))
+        _prepend_env_path("XDG_DATA_DIRS", os.path.join(gtk_root, "share"))
+
+
+configure_windows_gtk_runtime()
+
 
 def import_gtk_carefully():
     """ especially for windows: try to locate required libraries manually, if
     the import of GTK fails
     """
+    configure_windows_gtk_runtime()
     try:
-        import _winreg
+        import winreg
         in_windows = True
     except ImportError:
+        winreg = None
         in_windows = False
     try:
         import gi
@@ -78,15 +133,12 @@ def import_gtk_carefully():
         # dialog regarding the missing libglib-2.0-0.dll file. This Windows
         # warning dialog can't be suppressed - thus we should try to avoid it.
         try:
-            reg_path = _winreg.OpenKey(_winreg.HKEY_LOCAL_MACHINE, WINDOWS_GTK_REGISTRY_PATH)
-            gtk_dll_path = os.path.join(_winreg.QueryValueEx(
+            reg_path = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, WINDOWS_GTK_REGISTRY_PATH)
+            gtk_dll_path = os.path.join(winreg.QueryValueEx(
                 reg_path, WINDOWS_GTK_REGISTRY_KEY)[0], WINDOWS_GTK_LIB_SUBDIR)
-            _winreg.CloseKey(reg_path)
-        except NameError:
-            # GTK is probably not installed - the next import will fail
-            pass
+            winreg.CloseKey(reg_path)
         except OSError:
-            # "WindowsError" - this happens with pyinstaller binaries
+            # GTK is probably not installed - the next import will fail.
             pass
         else:
             # add the new path to the PATH environment variable
@@ -186,14 +238,14 @@ class EmergencyDialog:
 
     def __init__(self, title, message):
         try:
-            import Tkinter
+            import tkinter
         except ImportError:
             # tk is not installed
             log.warn("Failed to show error dialog due to a missing Tkinter Python package.")
             return
         try:
-            root = Tkinter.Tk()
-        except Tkinter.TclError as err_msg:
+            root = tkinter.Tk()
+        except tkinter.TclError as err_msg:
             log.info("Failed to create error dialog window (%s). Probably you are running PyCAM "
                      "from a terminal.", err_msg)
             return
@@ -202,17 +254,17 @@ class EmergencyDialog:
         root.bind("<Escape>", self.finish)
         root.minsize(300, 100)
         self.root = root
-        frame = Tkinter.Frame(root)
+        frame = tkinter.Frame(root)
         frame.pack()
         # add text output as label
-        message = Tkinter.Message(root, text=message)
+        message = tkinter.Message(root, text=message)
         # we need some space for the dependency report
         message["width"] = 800
         message.pack()
         # add the "close" button
-        close = Tkinter.Button(root, text="Close")
+        close = tkinter.Button(root, text="Close")
         close["command"] = self.finish
-        close.pack(side=Tkinter.BOTTOM)
+        close.pack(side=tkinter.BOTTOM)
         root.mainloop()
 
     def finish(self, *args):

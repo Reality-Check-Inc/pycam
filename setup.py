@@ -21,16 +21,44 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 
 import glob
 import os.path
+import re
+import runpy
 from setuptools import setup, find_packages
 
-from pycam import VERSION
-
 BASE_DIR = os.path.realpath(os.path.abspath(os.path.dirname(__file__)))
+VERSION = runpy.run_path(os.path.join(BASE_DIR, "pycam", "__init__.py"))["VERSION"]
+
+
+def get_setup_version(version):
+    """Convert PyCAM's Debian-style git version into a PEP 440 package version."""
+    match = re.match(r"^(?P<base>\d+(?:\.\d+)*)(?P<suffix>.*)$", version)
+    if not match:
+        return "0+{}".format(re.sub(r"[^a-zA-Z0-9]+", ".", version).strip("."))
+    base = match.group("base")
+    suffix = match.group("suffix")
+    if not suffix:
+        return base
+    suffix = suffix.lstrip(".-")
+    if suffix.startswith("~pre"):
+        suffix = suffix[len("~pre"):]
+        separator = "dev"
+    elif suffix.startswith("~"):
+        suffix = suffix[len("~"):]
+        separator = "dev"
+    else:
+        separator = "post"
+    parts = [part for part in re.split(r"[^a-zA-Z0-9]+", suffix) if part]
+    number = parts[0] if parts and parts[0].isdigit() else "0"
+    local_parts = parts[1:] if parts and parts[0].isdigit() else parts
+    public_version = "{}.{}{}".format(base, separator, number)
+    if local_parts:
+        return "{}+{}".format(public_version, ".".join(local_parts))
+    return public_version
 
 
 setup(
     name="pycam",
-    version=VERSION,
+    version=get_setup_version(VERSION),
     license="GPL v3",
     description="Open Source CAM - Toolpath Generation for 3-Axis CNC machining",
     author="Lars Kruse",

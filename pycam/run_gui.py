@@ -69,18 +69,18 @@ if pycam.Utils.get_platform() == pycam.Utils.OSPlatform.WINDOWS:
     os.environ["PATH"] = os.environ.get("PATH", "") + os.path.pathsep + sys.exec_prefix
 # The GtkGLExt installer does not add the required PATH variable.
 if pycam.Utils.get_platform() == pycam.Utils.OSPlatform.WINDOWS:
-    import _winreg
+    import winreg
     path = None
     try:
-        reg = _winreg.ConnectRegistry(None, _winreg.HKEY_LOCAL_MACHINE)
-        regkey = _winreg.OpenKey(reg, r"SOFTWARE\GtkGLExt\1.0\Runtime")
-    except WindowsError:
+        reg = winreg.ConnectRegistry(None, winreg.HKEY_LOCAL_MACHINE)
+        regkey = winreg.OpenKey(reg, r"SOFTWARE\GtkGLExt\1.0\Runtime")
+    except OSError:
         regkey = None
     index = 0
     while regkey:
         try:
-            key, value = _winreg.EnumValue(regkey, index)[:2]
-        except WindowsError:
+            key, value = winreg.EnumValue(regkey, index)[:2]
+        except OSError:
             # no more items left
             break
         if key == "Path":

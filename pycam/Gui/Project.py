@@ -115,7 +115,7 @@ class ProjectGui(pycam.Gui.BaseUI):
             gtkrc_file = get_ui_file_location(GTKRC_FILE_WINDOWS)
             if gtkrc_file:
                 Gtk.rc_add_default_file(gtkrc_file)
-                Gtk.rc_reparse_all_for_settings(Gtk.settings_get_default(), True)
+                Gtk.rc_reparse_all_for_settings(Gtk.Settings.get_default(), True)
         action_group = Gio.SimpleActionGroup()
         self.settings.set("gtk_action_group_prefix", "pycam")
         self.settings.set("gtk_action_group", action_group)
@@ -180,7 +180,8 @@ class ProjectGui(pycam.Gui.BaseUI):
                 item.set_accel_path(accel_path)
                 # Gtk.accel_map_change_entry(accel_path, key, mod, True) FIXME
         # LinkButton does not work on Windows: https://bugzilla.gnome.org/show_bug.cgi?id=617874
-        if pycam.Utils.get_platform() == pycam.Utils.OSPlatform.WINDOWS:
+        if (pycam.Utils.get_platform() == pycam.Utils.OSPlatform.WINDOWS
+                and hasattr(Gtk, "link_button_set_uri_hook")):
             def open_url(widget, data=None):
                 webbrowser.open(widget.get_uri())
             Gtk.link_button_set_uri_hook(open_url)

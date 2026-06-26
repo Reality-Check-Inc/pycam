@@ -22,7 +22,6 @@ import math
 # careful import
 try:
     import OpenGL.GL as GL
-    import OpenGL.GLUT as GLUT
 except (ImportError, RuntimeError):
     pass
 
@@ -81,4 +80,16 @@ def draw_direction_cone(p1, p2, position=0.5, precision=12, size=0.1):
     # center the cone
     GL.glTranslatef(0, 0, -cone_length * position)
     # draw the cone
-    GLUT.glutWireCone(cone_radius, cone_length, precision, 1)
+    base_points = []
+    for index in range(precision):
+        angle = 2 * math.pi * index / precision
+        base_points.append((cone_radius * math.cos(angle), cone_radius * math.sin(angle), 0))
+    GL.glBegin(GL.GL_LINE_LOOP)
+    for point in base_points:
+        GL.glVertex3f(*point)
+    GL.glEnd()
+    GL.glBegin(GL.GL_LINES)
+    for point in base_points:
+        GL.glVertex3f(*point)
+        GL.glVertex3f(0, 0, cone_length)
+    GL.glEnd()

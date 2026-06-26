@@ -17,10 +17,12 @@ You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-import imp
+import importlib.util
 import inspect
 import os
+import sys
 import uuid
+import ctypes
 
 from pycam.Utils import get_non_conflicting_name
 from pycam.Utils.events import get_event_handler
@@ -44,6 +46,13 @@ def _get_plugin_imports():
     os.environ['GDK_GL'] = 'legacy'
 
     try:
+        from pycam.Gui.common import configure_windows_gtk_runtime
+    except ImportError:
+        pass
+    else:
+        configure_windows_gtk_runtime()
+
+    try:
         import gi
         gi.require_version('Gtk', '3.0')
         from gi.repository import Gtk
@@ -65,14 +74,26 @@ def _get_plugin_imports():
         try:
             import OpenGL.GL
             import OpenGL.GLU
-            import OpenGL.GLUT
             result["GL"] = OpenGL.GL
             result["GLU"] = OpenGL.GLU
-            result["GLUT"] = OpenGL.GLUT
         except ImportError:
             # OpenGL-related plugins will complain later about the missing dependency
             _log.warning("Failed to import OpenGL module.  Maybe you want to install "
                          "'python3-opengl' for the 3D visualization.")
+        else:
+            try:
+                if pycam.Utils.get_platform() == pycam.Utils.OSPlatform.WINDOWS:
+                    import OpenGL.platform
+                    for prefix in (sys.prefix, getattr(sys, "base_prefix", sys.prefix)):
+                        freeglut_path = os.path.join(prefix, "bin", "libfreeglut.dll")
+                        if os.path.exists(freeglut_path):
+                            OpenGL.platform.PLATFORM.GLUT = ctypes.WinDLL(freeglut_path)
+                            break
+                import OpenGL.GLUT
+            except ImportError:
+                pass
+            else:
+                result["GLUT"] = OpenGL.GLUT
     return result
 
 
@@ -267,11 +288,17 @@ class PluginManager:
                 if mod_name in ignore_names:
                     _log.info("Skipping plugin %s (marked as 'ignore')", mod_name)
                     continue
+                mod_filename = os.path.join(directory, filename)
+                full_mod_name = "pycam.Plugins.%s" % mod_name
                 try:
-                    mod_file, mod_filename, mod_desc = imp.find_module(mod_name, [directory])
-                    full_mod_name = "pycam.Plugins.%s" % mod_name
-                    mod = imp.load_module(full_mod_name, mod_file, mod_filename, mod_desc)
+                    mod_spec = importlib.util.spec_from_file_location(full_mod_name, mod_filename)
+                    if (mod_spec is None) or (mod_spec.loader is None):
+                        raise ImportError("Failed to create module spec")
+                    mod = importlib.util.module_from_spec(mod_spec)
+                    sys.modules[full_mod_name] = mod
+                    mod_spec.loader.exec_module(mod)
                 except ImportError as exc:
+                    sys.modules.pop(full_mod_name, None)
                     _log.info("Skipping plugin %s: %s", os.path.join(directory, filename), exc)
                     continue
                 for attr in dir(mod):
@@ -318,6 +345,8 @@ class PluginManager:
                 self.core.emit_event("plugin-list-changed")
         except NotImplementedError as err_msg:
             _log.info("Skipping incomplete plugin '%s': %s", plugin_name, err_msg)
+        except Exception:
+            _log.exception("Failed to setup plugin '%s'", str(plugin_name))
 
     def disable_all_plugins(self):
         _log.info("Disabling all plugins")
@@ -476,6 +505,8 @@ class ListPluginBase(PluginBase):
         self._gtk_modelview = modelview
 
     def force_gtk_modelview_refresh(self):
+        if self._gtk_modelview is None:
+            return
         # force a table update by simulating a change of the list store
         model = self._gtk_modelview.get_model()
         if model is not None:
