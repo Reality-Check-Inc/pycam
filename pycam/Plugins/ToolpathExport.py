@@ -41,10 +41,22 @@ class ToolpathExport(pycam.Plugins.PluginBase):
             self._frame = self.gui.get_object("ToolpathExportFrame")
             self._frame.unparent()
             self.core.register_ui("toolpath_handling", "Export", self._frame, -100)
+            self._menu_actions = (
+                (self._gtk.Action("ExportAllToolpaths", "Export all toolpaths ...", None, None),
+                 self.export_all, 10),
+                (self._gtk.Action("ExportVisibleToolpaths", "Export visible toolpaths ...",
+                                  None, None), self.export_visible, 20),
+                (self._gtk.Action("ExportSelectedToolpaths", "Export selected toolpaths ...",
+                                  None, None), self.export_selected, 30))
+            for action, _callback, weight in self._menu_actions:
+                self.register_gtk_accelerator("export", action, None, action.get_name())
+                self.core.register_ui("export_menu", action.get_name(), action, weight)
             self._gtk_handlers = (
                 (self.gui.get_object("ExportGCodeAll"), "clicked", self.export_all),
                 (self.gui.get_object("ExportGCodeSelected"), "clicked", self.export_selected),
-                (self.gui.get_object("ExportGCodeVisible"), "clicked", self.export_visible))
+                (self.gui.get_object("ExportGCodeVisible"), "clicked", self.export_visible),
+                *((action, "activate", callback)
+                  for action, callback, _weight in self._menu_actions))
             self._event_handlers = (
                 ("toolpath-list-changed", self._update_widgets),
                 ("toolpath-selection-changed", self._update_widgets),
@@ -59,13 +71,19 @@ class ToolpathExport(pycam.Plugins.PluginBase):
             self.unregister_event_handlers(self._event_handlers)
             self.unregister_gtk_handlers(self._gtk_handlers)
             self.core.unregister_ui("toolpath_handling", self._frame)
+            for action, _callback, _weight in self._menu_actions:
+                self.core.unregister_ui("export_menu", action)
+                self.unregister_gtk_accelerator("export", action)
 
     def _update_widgets(self):
         toolpaths = self.core.get("toolpaths")
-        for name, filtered in (("ExportGCodeAll", toolpaths),
-                               ("ExportGCodeVisible", toolpaths.get_visible()),
-                               ("ExportGCodeSelected", toolpaths.get_selected())):
+        actions = {action.get_name(): action for action, _callback, _weight in self._menu_actions}
+        for name, action_name, filtered in (
+                ("ExportGCodeAll", "ExportAllToolpaths", toolpaths.get_all()),
+                ("ExportGCodeVisible", "ExportVisibleToolpaths", toolpaths.get_visible()),
+                ("ExportGCodeSelected", "ExportSelectedToolpaths", toolpaths.get_selected())):
             self.gui.get_object(name).set_sensitive(bool(filtered))
+            actions[action_name].set_sensitive(bool(filtered))
 
     def export_all(self, widget=None):
         self._export_toolpaths(self.core.get("toolpaths").get_all())

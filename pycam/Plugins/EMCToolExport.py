@@ -65,17 +65,18 @@ class LinuxCNCToolExport(pycam.Plugins.PluginBase):
             # TODO: separate this away from Gui/Project.py
             # TODO: implement "last_model_filename" in core
             filename = self.core.get("get_filename_func")(
-                "Save toolpath to ...", mode_load=False, type_filter=FILTER_LINUXCNC_TOOL,
+                "Save toolpath to...", mode_load=False,
+                type_filter=FILTER_LINUXCNC_TOOL,
                 filename_templates=(self._last_emc_tool_file,
                                     self.core.get("last_model_filename")))
         if filename:
             self._last_emc_tool_file = filename
             tools_dict = []
-            tools = self.core.get("tools")
+            tools = self.core.get("tools").get_all()
             for tool in tools:
-                tools_dict.append({"name": tool["name"],
-                                   "id": tool["id"],
-                                   "radius": tool["parameters"].get("radius", 1)})
+                tools_dict.append({"name": tool.get_application_value("name", tool.get_id()),
+                                   "id": tool.get_value("tool_id"),
+                                   "radius": tool.radius})
             export = pycam.Exporters.LinuxCNCToolExporter.LinuxCNCToolExporter(tools_dict)
             text = export.get_tool_definition_string()
             try:

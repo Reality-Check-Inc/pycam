@@ -373,7 +373,7 @@ class ProjectGui(pycam.Gui.BaseUI):
                 if action_group not in uimanager.get_action_groups():
                     uimanager.insert_action_group(action_group, -1)
                 widget_name = widget.get_name()
-                item_type = Gtk.UIManagerItemType.MENU
+                item_type = Gtk.UIManagerItemType.MENUITEM
             else:
                 widget_name = name
                 item_type = Gtk.UIManagerItemType.SEPARATOR
