@@ -21,8 +21,10 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
 
 import argparse
+import importlib
 import logging
 import os
+import site
 import socket
 import sys
 import warnings
@@ -45,19 +47,28 @@ except ImportError:
     from pycam import VERSION
 
 from pycam.errors import InitializationError
-from pycam.Flow.history import DataHistory, merge_history_and_block_events
-from pycam.Gui import QuestionStatus
 import pycam.Gui.common as GuiCommon
 from pycam.Gui.common import EmergencyDialog
 import pycam.Gui.Settings
 import pycam.Gui.Console
 import pycam.Importers.TestModel
 import pycam.Importers
-import pycam.Plugins
 import pycam.Utils
 from pycam.Utils.events import get_event_handler
 import pycam.Utils.log
 import pycam.Utils.threading
+
+
+def _ensure_user_site_packages():
+    """Some embedded launches skip the user site even when Python enables it."""
+    if not getattr(site, "ENABLE_USER_SITE", False):
+        return
+    user_site = site.getusersitepackages()
+    if user_site and (user_site not in sys.path):
+        sys.path.append(user_site)
+
+
+_ensure_user_site_packages()
 
 # register the glut32.dll manually for the pyinstaller standalone executable
 if hasattr(sys, "frozen") and sys.frozen and "_MEIPASS2" in os.environ:
@@ -67,30 +78,6 @@ if hasattr(sys, "frozen") and sys.frozen and "_MEIPASS2" in os.environ:
 # The installer for PyODE does not add the required PATH variable.
 if pycam.Utils.get_platform() == pycam.Utils.OSPlatform.WINDOWS:
     os.environ["PATH"] = os.environ.get("PATH", "") + os.path.pathsep + sys.exec_prefix
-# The GtkGLExt installer does not add the required PATH variable.
-if pycam.Utils.get_platform() == pycam.Utils.OSPlatform.WINDOWS:
-    import winreg
-    path = None
-    try:
-        reg = winreg.ConnectRegistry(None, winreg.HKEY_LOCAL_MACHINE)
-        regkey = winreg.OpenKey(reg, r"SOFTWARE\GtkGLExt\1.0\Runtime")
-    except OSError:
-        regkey = None
-    index = 0
-    while regkey:
-        try:
-            key, value = winreg.EnumValue(regkey, index)[:2]
-        except OSError:
-            # no more items left
-            break
-        if key == "Path":
-            path = os.path.join(str(value), "bin")
-            break
-        index += 1
-    if path:
-        os.environ["PATH"] = os.environ.get("PATH", "") + os.path.pathsep + path
-
-
 EXIT_CODES = {"ok": 0,
               "requirements": 1,
               "load_model_failed": 2,
@@ -103,100 +90,80 @@ EXIT_CODES = {"ok": 0,
 log = pycam.Utils.log.get_logger()
 
 
-def show_gui(workspace_filename=None):
-    pycam.Utils.set_application_key("pycam-gtk")
-    deps_gtk = GuiCommon.requirements_details_gtk()
-    report_gtk = GuiCommon.get_dependency_report(deps_gtk, prefix="\t")
-    if GuiCommon.check_dependencies(deps_gtk):
-        from pycam.Gui.Project import ProjectGui
-        gui_class = ProjectGui
+def _get_gui_backend(requested_backend):
+    return "qt"
+
+
+def show_gui(workspace_filename=None, gui_backend="auto"):
+    _get_gui_backend(gui_backend)
+    return show_gui_qt(workspace_filename=workspace_filename)
+
+
+def show_gui_qt(workspace_filename=None):
+    pycam.Utils.set_application_key("pycam-qt")
+    deps_qt = GuiCommon.requirements_details_qt()
+    report_qt = GuiCommon.get_dependency_report(deps_qt, prefix="\t")
+    if GuiCommon.check_dependencies(deps_qt):
+        from pycam.Gui.ProjectQt import ProjectQt
+        gui_class = ProjectQt
     else:
         full_report = []
         full_report.append("PyCAM dependency problem")
-        full_report.append("Error: Failed to load the GTK interface.")
+        full_report.append("Error: Failed to load the PySide6 interface.")
         full_report.append("Details:")
-        full_report.append(report_gtk)
+        full_report.append(report_qt)
         full_report.append("")
         full_report.append("Detailed list of requirements: %s" % GuiCommon.REQUIREMENTS_LINK)
         log.critical(os.linesep.join(full_report))
         return EXIT_CODES["requirements"]
 
     event_manager = get_event_handler()
-    history = DataHistory()
+    event_manager.set("gui_backend", "qt")
+    history = None
     event_manager.set("history", history)
 
-    with merge_history_and_block_events(event_manager):
-        log.debug("Initializing user interface")
-        gui = gui_class(event_manager)
-        # initialize plugins
-        log.debug("Loading all available plugins")
-        plugin_manager = pycam.Plugins.PluginManager(core=event_manager)
-        plugin_manager.import_plugins()
-        # some more initialization
-        log.debug("Resetting preferences")
-        gui.reset_preferences()
-        log.debug("Loading preferences")
-        gui.load_preferences()
-        has_loaded_custom_workspace = False
+    log.debug("Initializing PySide6 user interface")
+    gui = gui_class(event_manager)
+    log.debug("Loading Qt-compatible plugins")
+    plugins_module = importlib.import_module("pycam.Plugins")
+    plugin_manager = plugins_module.PluginManager(core=event_manager)
+    plugin_manager.import_plugins()
+    log.debug("Resetting preferences")
+    gui.reset_preferences()
+    log.debug("Loading preferences")
+    gui.load_preferences()
+    try:
+        import yaml  # noqa F401
+    except ImportError:
+        log.warning("Qt workspace loading is unavailable because PyYAML is missing")
+    else:
         log.debug("Loading workspace")
         if workspace_filename is None:
             gui.load_startup_workspace()
-        else:
-            if gui.load_workspace_from_file(workspace_filename):
-                has_loaded_custom_workspace = True
-            else:
-                gui.load_startup_workspace()
+        elif not gui.load_workspace_from_file(workspace_filename):
+            gui.load_startup_workspace()
 
-    log.debug("Finished initialization")
-    log.debug("Configured events: %s", ", ".join(event_manager.get_events_summary_lines()))
+    log.debug("Finished PySide6 initialization")
     shutdown_calls = []
 
     def shutdown_handler():
-        # prevent repeated calls
         if shutdown_calls:
             return
         shutdown_calls.append(True)
-        # optionally save workspace (based on configuration or dialog response)
-        if has_loaded_custom_workspace:
-            # A custom workspace file was given via command line - we always want to ask before
-            # overwriting it.
-            response = gui.get_question_response(
-                "Save Workspace to '{}'?".format(workspace_filename), True)
-            should_store = response.is_yes
-        elif event_manager.get("save_workspace_on_exit") == QuestionStatus.ASK.value:
-            response = gui.get_question_response("Save Workspace?", True, allow_memorize=True)
-            if response.should_memorize:
-                event_manager.set(
-                    "save_workspace_on_exit",
-                    (QuestionStatus.YES if response.is_yes else QuestionStatus.NO).value)
-            should_store = response.is_yes
-        elif event_manager.get("save_workspace_on_exit") == QuestionStatus.YES.value:
-            should_store = True
-        else:
-            should_store = False
-        if should_store:
-            gui.save_startup_workspace()
-
         gui.save_preferences()
-        with merge_history_and_block_events(event_manager, emit_events_after=False):
-            plugin_manager.disable_all_plugins()
-        # close the GUI
+        plugin_manager.disable_all_plugins()
         gui.stop()
-        history.cleanup()
+        if history is not None:
+            history.cleanup()
 
-    # Register our shutdown handler: it should be run _before_ the GTK main loop stops.
-    # Otherwise some references and signals are gone when the teardown actions are executed.
     event_manager.register_event("mainloop-stop", shutdown_handler)
-    # open the GUI - wait until the window is closed
     gui.run_forever()
     event_manager.unregister_event("mainloop-stop", shutdown_handler)
-    # show final statistics
     log.debug("Configured events: %s", ", ".join(event_manager.get_events_summary_lines()))
     for event, stats in sorted(event_manager.get_events_summary().items()):
         if len(stats["handlers"]) > 0:
             log.info("Remaining listeners for event '%s': %s",
                      event, ", ".join(str(func) for func in stats["handlers"]))
-    # no error -> return no error code
     return None
 
 
@@ -249,7 +216,7 @@ def execute(parser, args, pycam):
         return EXIT_CODES["connection_error"]
 
     try:
-        show_gui(workspace_filename=args.workspace_filename)
+        show_gui(workspace_filename=args.workspace_filename, gui_backend=args.gui_backend)
     except InitializationError as exc:
         EmergencyDialog("PyCAM startup failure", str(exc))
         return EXIT_CODES["requirements"]
@@ -284,6 +251,10 @@ def get_args_parser():
     group_workspace.add_argument(
         "--workspace-file", dest="workspace_filename",
         help="Workspace file to be loaded during startup")
+    group_gui = parser.add_argument_group("GUI")
+    group_gui.add_argument(
+        "--gui-backend", dest="gui_backend", default="qt", choices=["qt"],
+        help="select the GUI backend. PySide6/Qt is the supported GUI backend.")
     group_verbosity = parser.add_argument_group("Verbosity")
     group_verbosity.add_argument(
         "-q", "--quiet", dest="quiet", default=False, action="store_true",

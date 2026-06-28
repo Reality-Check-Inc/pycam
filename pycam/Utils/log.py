@@ -82,16 +82,6 @@ def add_hook(callback, level=None):
     _push_back_old_logs(loghook)
 
 
-def add_gtk_gui(parent_window, level=None):
-    log = get_logger()
-    loggui = GTKHandler(parent_window)
-    if level is not None:
-        loggui.setLevel(level)
-    loggui.addFilter(RepetitionsFilter(loggui, log))
-    log.addHandler(loggui)
-    _push_back_old_logs(loggui)
-
-
 class RepetitionsFilter(logging.Filter):
 
     def __init__(self, handler, logger, **kwargs):
@@ -151,39 +141,6 @@ class BufferHandler(logging.Handler):
         for record in self.record_buffer:
             if record.levelno >= other_handler.level:
                 other_handler.emit(record)
-
-
-class GTKHandler(logging.Handler):
-
-    def __init__(self, parent_window=None, **kwargs):
-        logging.Handler.__init__(self, **kwargs)
-        self.parent_window = parent_window
-
-    def emit(self, record):
-        message = self.format(record)
-        # Replace all "<>" characters (invalid for markup styles) with html entities.
-        message = message.replace("<", "&lt;").replace(">", "&gt;")
-        from gi.repository import Gtk
-        if record.levelno <= 20:
-            message_type = Gtk.MessageType.INFO
-            message_title = "Information"
-        elif record.levelno <= 30:
-            message_type = Gtk.MessageType.WARNING
-            message_title = "Warning"
-        else:
-            message_type = Gtk.MessageType.ERROR
-            message_title = "Error"
-        window = Gtk.MessageDialog(self.parent_window, type=message_type,
-                                   buttons=Gtk.ButtonsType.OK)
-        window.set_markup(str(message))
-        window.set_title(message_title)
-        # make sure that the window gets destroyed later
-        for signal in ("close", "response"):
-            window.connect(signal, lambda dialog, *args: dialog.destroy())
-        # accept "destroy" action -> remove window
-        window.connect("destroy", lambda *args: True)
-        # show the window, but don't wait for a response
-        window.show()
 
 
 class HookHandler(logging.Handler):

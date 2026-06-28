@@ -18,7 +18,6 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
 
 from pycam.errors import InvalidDataError
-from pycam.Geometry.PointUtils import padd, pdot, pmul, pnormalized
 import pycam.Plugins
 
 
@@ -49,6 +48,8 @@ class OpenGLViewModel(pycam.Plugins.PluginBase):
     def _get_cache_key(self, model, *args, **kwargs):
         if hasattr(model, "uuid"):
             return "%s - %s - %s" % (model.uuid, repr(args), repr(kwargs))
+        elif hasattr(model, "triangles") or hasattr(model, "get_polygons"):
+            return "%s - %s - %s" % (id(model), repr(args), repr(kwargs))
         else:
             return None
 
@@ -130,14 +131,6 @@ class OpenGLViewModelTriangle(pycam.Plugins.PluginBase):
         self.core.unregister_chain("draw_models", self.draw_triangle_model)
 
     def draw_triangle_model(self, models):
-        def calc_normal(main, normals):
-            suitable = (0, 0, 0, 'v')
-            for normal, weight in normals:
-                dot = pdot(main, normal)
-                if dot > 0:
-                    suitable = padd(suitable, pmul(normal, weight * dot))
-            return pnormalized(suitable)
-
         if not models:
             return
         GL = self._GL
@@ -145,19 +138,14 @@ class OpenGLViewModelTriangle(pycam.Plugins.PluginBase):
         for index, model in enumerate(models):
             if not hasattr(model, "triangles"):
                 continue
-            vertices = {}
-            for t in model.triangles():
-                for p in (t.p1, t.p2, t.p3):
-                    if p not in vertices:
-                        vertices[p] = []
-                    vertices[p].append((pnormalized(t.normal), t.get_area()))
+            triangles = model.triangles()
             GL.glBegin(GL.GL_TRIANGLES)
-            for t in model.triangles():
+            for t in triangles:
+                normal = t.normal
+                GL.glNormal3f(normal[0], normal[1], normal[2])
                 # The triangle's points are in clockwise order, but GL expects
                 # counter-clockwise sorting.
                 for p in (t.p1, t.p3, t.p2):
-                    normal = calc_normal(pnormalized(t.normal), vertices[p])
-                    GL.glNormal3f(normal[0], normal[1], normal[2])
                     GL.glVertex3f(p[0], p[1], p[2])
             GL.glEnd()
             removal_list.append(index)

@@ -23,6 +23,7 @@ from enum import Enum
 import functools
 import io
 import os.path
+from pathlib import Path
 import time
 import uuid
 
@@ -60,6 +61,26 @@ _log = pycam.Utils.log.get_logger()
 # dictionary of all collections by name
 _data_collections = {}
 _cache = {}
+_source_model_cache = {}
+
+
+def _get_normalized_source_location(source_type, location):
+    if source_type == SourceType.FILE:
+        abs_location = None
+        if not os.path.isabs(location):
+            git_checkout_dir = os.path.join(os.path.dirname(__file__),
+                                            os.path.pardir, os.path.pardir)
+            search_directories = [os.getcwd(), git_checkout_dir]
+            abs_location = get_data_file_location(location, silent=True,
+                                                  priority_directories=search_directories)
+        if abs_location is not None:
+            location = abs_location
+        return Path(os.path.abspath(location)).as_uri()
+    return location
+
+
+def cache_source_model(source_type, location, model):
+    _source_model_cache[_get_normalized_source_location(source_type, location)] = model
 
 
 APPLICATION_ATTRIBUTES_KEY = "X-Application"
@@ -305,6 +326,8 @@ class CacheStorage:
             yield hash(value)
         elif isinstance(value, pycam.Toolpath.Toolpath):
             yield hash(value)
+        elif isinstance(value, pycam.Geometry.Model.BaseModel):
+            yield id(value)
         elif value is None:
             yield hash(None)
         elif isinstance(value, BaseDataContainer):
@@ -354,6 +377,19 @@ class CacheStorage:
         return cache_item.content
 
 
+def _copy_preserving_runtime_objects(value):
+    if isinstance(value, pycam.Geometry.Model.BaseModel):
+        return value
+    elif isinstance(value, dict):
+        return {key: _copy_preserving_runtime_objects(item) for key, item in value.items()}
+    elif isinstance(value, list):
+        return [_copy_preserving_runtime_objects(item) for item in value]
+    elif isinstance(value, tuple):
+        return tuple(_copy_preserving_runtime_objects(item) for item in value)
+    else:
+        return copy.deepcopy(value)
+
+
 class BaseDataContainer:
 
     attribute_converters = {}
@@ -362,7 +398,7 @@ class BaseDataContainer:
 
     def __init__(self, data):
         assert isinstance(data, dict), "Expecting a dict, but received '{}'".format(type(data))
-        data = copy.deepcopy(data)
+        data = _copy_preserving_runtime_objects(data)
         # split the application-specific data (e.g. colors or visibility flags) from the model data
         self._application_attributes = data.pop(APPLICATION_ATTRIBUTES_KEY, {})
         self._data = data
@@ -408,7 +444,7 @@ class BaseDataContainer:
 
         @param key may be a simple string or a tuple of strings (multi-level access)
         """
-        new_value = copy.deepcopy(value)
+        new_value = _copy_preserving_runtime_objects(value)
         try:
             is_different = (self._multi_level_dict.get_value(key) != new_value)
         except KeyError:
@@ -435,7 +471,7 @@ class BaseDataContainer:
             self.notify_changed()
 
     def get_dict(self, with_application_attributes=False):
-        result = copy.deepcopy(self._data)
+        result = _copy_preserving_runtime_objects(self._data)
         # fill missing slots with their default values
         result_multi_level = MultiLevelDictionaryAccess(result)
         # replace all enum variables with their value
@@ -750,20 +786,9 @@ class Source(BaseDataContainer):
     @_set_allowed_attributes({"type", "location"})
     def _get_source_location(self, source_type):
         location = self.get_value("location")
-        if source_type == SourceType.FILE:
-            if not os.path.isabs(location):
-                # try to guess the absolute location
-                # TODO: add the directory of the most recently loaded workspace file
-                # guess the git base directory
-                git_checkout_dir = os.path.join(os.path.dirname(__file__),
-                                                os.path.pardir, os.path.pardir)
-                search_directories = [os.getcwd(), git_checkout_dir]
-                abs_location = get_data_file_location(location, silent=True,
-                                                      priority_directories=search_directories)
-                # hopefully it worked - otherwise normal error handling will happen
-                if abs_location is not None:
-                    location = abs_location
-            location = "file://" + os.path.abspath(location)
+        location = _get_normalized_source_location(source_type, location)
+        if location in _source_model_cache:
+            return _source_model_cache[location]
         try:
             detected_filetype = detect_file_type(location)
         except MissingDependencyError as exc:

@@ -171,7 +171,7 @@ def open_file_context(filename, mode, is_text):
     finally:
         opened_file.close()
     if mode == "w":
-        os.rename(temp_filename, filename)
+        os.replace(temp_filename, filename)
 
 
 @contextlib.contextmanager

@@ -16,110 +16,86 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
-
 import datetime
-
 from pycam import VERSION
-import pycam.Gui.ControlsGTK
 import pycam.Exporters.GCode.LinuxCNC
+from pycam.Gui.ControlsQt import InputChoice
 import pycam.Plugins
 import pycam.workspace.data_models
-
-
-FILTER_GCODE = (("GCode files", ("*.ngc", "*.nc", "*.gc", "*.gcode")),)
-
+FILTER_GCODE = (('GCode files', ('*.ngc', '*.nc', '*.gc', '*.gcode')),)
 
 class ToolpathExport(pycam.Plugins.PluginBase):
-
-    UI_FILE = "toolpath_export.ui"
-    DEPENDS = ["Toolpaths", "FilenameDialog", "ExportSettings"]
-    CATEGORIES = ["Toolpath", "Export"]
+    DEPENDS = ['Toolpaths', 'ExportSettings']
+    CATEGORIES = ['Toolpath', 'Export']
 
     def setup(self):
         self._last_toolpath_file = None
-        if self.gui:
-            self._frame = self.gui.get_object("ToolpathExportFrame")
-            self._frame.unparent()
-            self.core.register_ui("toolpath_handling", "Export", self._frame, -100)
-            self._gtk_handlers = (
-                (self.gui.get_object("ExportGCodeAll"), "clicked", self.export_all),
-                (self.gui.get_object("ExportGCodeSelected"), "clicked", self.export_selected),
-                (self.gui.get_object("ExportGCodeVisible"), "clicked", self.export_visible))
-            self._event_handlers = (
-                ("toolpath-list-changed", self._update_widgets),
-                ("toolpath-selection-changed", self._update_widgets),
-                ("toolpath-changed", self._update_widgets))
-            self.register_gtk_handlers(self._gtk_handlers)
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.export_all_action = self._qtgui.QAction('Export All Toolpaths...', None)
+            self.export_all_action.triggered.connect(self.export_all)
+            self.export_visible_action = self._qtgui.QAction('Export Visible Toolpaths...', None)
+            self.export_visible_action.triggered.connect(self.export_visible)
+            self.export_selected_action = self._qtgui.QAction('Export Selected Toolpaths...', None)
+            self.export_selected_action.triggered.connect(self.export_selected)
+            self.core.register_ui('export_menu', 'ExportGCodeAll', self.export_all_action, 10)
+            self.core.register_ui('export_menu', 'ExportGCodeVisible', self.export_visible_action, 20)
+            self.core.register_ui('export_menu', 'ExportGCodeSelected', self.export_selected_action, 30)
+            self._event_handlers = (('toolpath-list-changed', self._update_widgets), ('toolpath-selection-changed', self._update_widgets), ('toolpath-changed', self._update_widgets))
             self.register_event_handlers(self._event_handlers)
             self._update_widgets()
         return True
 
     def teardown(self):
-        if self.gui:
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
             self.unregister_event_handlers(self._event_handlers)
-            self.unregister_gtk_handlers(self._gtk_handlers)
-            self.core.unregister_ui("toolpath_handling", self._frame)
+            self.core.unregister_ui('export_menu', self.export_all_action)
+            self.core.unregister_ui('export_menu', self.export_visible_action)
+            self.core.unregister_ui('export_menu', self.export_selected_action)
 
     def _update_widgets(self):
-        toolpaths = self.core.get("toolpaths")
-        for name, filtered in (("ExportGCodeAll", toolpaths),
-                               ("ExportGCodeVisible", toolpaths.get_visible()),
-                               ("ExportGCodeSelected", toolpaths.get_selected())):
-            self.gui.get_object(name).set_sensitive(bool(filtered))
+        toolpaths = self.core.get('toolpaths')
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            selected = toolpaths.get_selected()
+            self.export_all_action.setEnabled(bool(toolpaths))
+            self.export_visible_action.setEnabled(bool(toolpaths.get_visible()))
+            self.export_selected_action.setEnabled(bool(selected))
+            return
 
     def export_all(self, widget=None):
-        self._export_toolpaths(self.core.get("toolpaths").get_all())
+        self._export_toolpaths(self.core.get('toolpaths').get_all())
 
     def export_visible(self, widget=None):
-        self._export_toolpaths(self.core.get("toolpaths").get_visible())
+        self._export_toolpaths(self.core.get('toolpaths').get_visible())
 
     def export_selected(self, widget=None):
-        self._export_toolpaths(self.core.get("toolpaths").get_selected())
+        self._export_toolpaths(self.core.get('toolpaths').get_selected())
 
     def _export_toolpaths(self, toolpaths):
-        # we open a dialog
-        # TODO: dynamically switch the dialog's filename extension with the selected export setting
-        if self.core.get("gcode_filename_extension"):
-            filename_extension = self.core.get("gcode_filename_extension")
+        if toolpaths is None:
+            toolpaths = []
+        elif not isinstance(toolpaths, (list, tuple)):
+            toolpaths = [toolpaths]
+        if not toolpaths:
+            return
+        if self.core.get('gcode_filename_extension'):
+            filename_extension = self.core.get('gcode_filename_extension')
         else:
             filename_extension = None
-        # TODO: separate this away from Gui/Project.py
-        # TODO: implement "last_model_filename" in core
-        all_export_settings = self.core.get("export_settings").get_all()
-        export_options_control = pycam.Gui.ControlsGTK.InputChoice(
-            (item.get_application_value("name", item.get_id()), item.get_id())
-            for item in all_export_settings)
-        # Configure a change handler in order to memorize the selection of the user. There is no
-        # simple other way of retrieving the result of the "extra_widget" from the
-        # "get_filename_func" handler.
-        selected_settings = {"active": export_options_control.get_value()}
-        export_options_control.connect(
-            "changed",
-            lambda: selected_settings.update({"active": export_options_control.get_value()}))
-        filename = self.core.get("get_filename_func")(
-            "Save toolpath to ...", mode_load=False, type_filter=FILTER_GCODE,
-            filename_templates=(self._last_toolpath_file, self.core.get("last_model_filename")),
-            filename_extension=filename_extension,
-            extra_widget=export_options_control.get_widget())
+        all_export_settings = self.core.get('export_settings').get_all()
+        export_options_control = InputChoice(((item.get_application_value('name', item.get_id()), item.get_id()) for item in all_export_settings))
+        selected_settings = {'active': export_options_control.get_value()}
+        export_options_control.connect('changed', lambda: selected_settings.update({'active': export_options_control.get_value()}))
+        filename = self.core.get('get_filename_func')('Save toolpath to ...', mode_load=False, type_filter=FILTER_GCODE, filename_templates=(self._last_toolpath_file, self.core.get('last_model_filename')), filename_extension=filename_extension, extra_widget=export_options_control.get_widget())
         if filename:
             self._last_toolpath_file = filename
-        # no filename given -> exit
         if not filename:
             return
-        export = pycam.workspace.data_models.Export(None, {
-            "format": {"type": "gcode", "dialect": "linuxcnc",
-                       "comment": ("Generated by PyCAM {}: {}"
-                                   .format(VERSION, datetime.datetime.now().strftime("%Y-%m-%d"))),
-                       "export_settings": selected_settings["active"]},
-            "source": {"type": "toolpath",
-                       "items": [tp.get_id() for tp in toolpaths]},
-            "target": {"type": "file", "location": filename}})
+        export = pycam.workspace.data_models.Export(None, {'format': {'type': 'gcode', 'dialect': 'linuxcnc', 'comment': 'Generated by PyCAM {}: {}'.format(VERSION, datetime.datetime.now().strftime('%Y-%m-%d')), 'export_settings': selected_settings['active']}, 'source': {'type': 'toolpath', 'items': [tp.get_id() for tp in toolpaths]}, 'target': {'type': 'file', 'location': filename}})
         try:
             export.run_export()
         except IOError as err_msg:
-            self.log.error("Failed to save toolpath file: %s", err_msg)
+            self.log.error('Failed to save toolpath file: %s', err_msg)
         else:
-            # remove the temporary export item
             del export
-            self.log.info("GCode file successfully written: %s", str(filename))
-            self.core.get("set_last_filename")(filename)
+            self.log.info('GCode file successfully written: %s', str(filename))
+            self.core.get('set_last_filename')(filename)

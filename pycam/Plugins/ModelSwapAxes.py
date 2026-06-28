@@ -16,54 +16,59 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
-
-
 import pycam.Plugins
 
-
 class ModelSwapAxes(pycam.Plugins.PluginBase):
-
-    UI_FILE = "model_swap_axes.ui"
-    DEPENDS = ["Models"]
-    CATEGORIES = ["Model"]
+    DEPENDS = ['Models']
+    CATEGORIES = ['Model']
 
     def setup(self):
-        if self.gui:
-            swap_box = self.gui.get_object("ModelSwapBox")
-            swap_box.unparent()
-            self.core.register_ui("model_handling", "Swap axes", swap_box, 0)
-            self._gtk_handlers = ((self.gui.get_object("SwapAxesButton"), "clicked",
-                                   self._swap_axes), )
-            self._event_handlers = (("model-selection-changed", self._update_controls), )
-            self.register_gtk_handlers(self._gtk_handlers)
-            self.register_event_handlers(self._event_handlers)
-            self._update_controls()
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self._setup_qt()
         return True
 
     def teardown(self):
-        if self.gui:
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
             self.unregister_event_handlers(self._event_handlers)
-            self.unregister_gtk_handlers(self._gtk_handlers)
-            self.core.unregister_ui("model_handling", self.gui.get_object("ModelSwapBox"))
+            self.core.unregister_ui('model_handling', self.swap_box)
+
+    def _setup_qt(self):
+        self.swap_box = self._qtwidgets.QWidget()
+        layout = self._qtwidgets.QHBoxLayout(self.swap_box)
+        layout.addWidget(self._qtwidgets.QLabel('Swap'))
+        self.swap_choice = self._qtwidgets.QComboBox()
+        for label, value in (('X/Y', 'XY'), ('X/Z', 'XZ'), ('Y/Z', 'YZ')):
+            self.swap_choice.addItem(label, value)
+        layout.addWidget(self.swap_choice)
+        button = self._qtwidgets.QPushButton('Apply')
+        button.clicked.connect(self._swap_axes)
+        layout.addWidget(button)
+        self.core.register_ui('model_handling', 'Swap axes', self.swap_box, 0)
+        self._event_handlers = (('model-selection-changed', self._update_controls),)
+        self.register_event_handlers(self._event_handlers)
+        self._update_controls()
 
     def _update_controls(self):
-        box = self.gui.get_object("ModelSwapBox")
-        if self.core.get("models").get_selected():
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.swap_box.setVisible(bool(self.core.get('models').get_selected()))
+            return
+        if self.core.get('models').get_selected():
             box.show()
         else:
             box.hide()
 
     def _swap_axes(self, widget=None):
-        models = self.core.get("models").get_selected()
+        models = self.core.get('models').get_selected()
         if not models:
             return
-        for axes, matrix in (("XY", [[0, 1, 0], [1, 0, 0], [0, 0, 1]]),
-                             ("XZ", [[0, 0, 1], [0, 1, 0], [1, 0, 0]]),
-                             ("YZ", [[1, 0, 0], [0, 0, 1], [0, 1, 0]])):
-            if self.gui.get_object("SwapAxes%s" % axes).get_active():
-                break
-        else:
-            assert False, "No axis selected"
+        selected = self.swap_choice.currentData()
+        matrices = {
+            'XY': [[0, 1, 0], [1, 0, 0], [0, 0, 1]],
+            'XZ': [[0, 0, 1], [0, 1, 0], [1, 0, 0]],
+            'YZ': [[1, 0, 0], [0, 0, 1], [0, 1, 0]],
+        }
+        matrix = matrices.get(selected)
+        if matrix is None:
+            assert False, 'No axis selected'
         for model in models:
-            model.extend_value("transformations",
-                               [{"action": "multiply_matrix", "matrix": matrix}])
+            model.extend_value('transformations', [{'action': 'multiply_matrix', 'matrix': matrix}])

@@ -16,125 +16,114 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
-
-
 import pycam.Geometry.Model
 import pycam.Plugins
 import pycam.workspace.data_models
 
-
 class ModelSupport(pycam.Plugins.PluginBase):
-
-    UI_FILE = "model_support.ui"
-    DEPENDS = ["Models"]
-    CATEGORIES = ["Model", "Support bridges"]
-    MODEL_NAME_TEMPLATE = "Support Model #%d"
+    DEPENDS = ['Models']
+    CATEGORIES = ['Model', 'Support bridges']
+    MODEL_NAME_TEMPLATE = 'Support Model #%d'
 
     def setup(self):
-        if self.gui:
-            self._support_frame = self.gui.get_object("ModelExtensionsFrame")
-            self._support_frame.unparent()
-            self.core.register_ui("model_handling", "Support", self._support_frame, 0)
-            support_model_type_selector = self.gui.get_object("SupportGridTypesControl")
-            self._gtk_handlers = []
-            self._gtk_handlers.append((support_model_type_selector, "changed",
-                                       "support-model-changed"))
-
-            def add_support_model_type(obj, name):
-                types_model = support_model_type_selector.get_model()
-                # the model is gone (for unknown reasons) when the GTK loop stops
-                if types_model is not None:
-                    types_model.append((obj, name))
-                    # enable the first item by default
-                    if len(types_model) == 1:
-                        support_model_type_selector.set_active(0)
-
-            def clear_support_model_type_selector():
-                model = support_model_type_selector.get_model()
-                # the model is gone (for unknown reasons) when the GTK loop stops
-                if model is not None:
-                    model.clear()
-
-            def clear_support_model_settings():
-                children = container.get_children()
-                for child in children:
-                    container.remove(child)
-
-            def get_support_model_type():
-                index = support_model_type_selector.get_active()
-                if index < 0:
-                    return None
-                else:
-                    selector_model = support_model_type_selector.get_model()
-                    return selector_model[index][0]
-
-            def set_support_model_type(model_type):
-                selector_model = support_model_type_selector.get_model()
-                for index, row in enumerate(selector_model):
-                    if row[0] == model_type:
-                        support_model_type_selector.set_active(index)
-                        break
-                else:
-                    support_model_type_selector.set_active(-1)
-
-            self.core.register_ui_section("support_model_type_selector", add_support_model_type,
-                                          clear_support_model_type_selector)
-            self.core.register_ui("support_model_type_selector", "none", "none", weight=-100)
-            container = self.gui.get_object("SupportAddOnContainer")
-            self.core.register_ui_section(
-                "support_model_settings",
-                lambda obj, name: container.pack_start(obj, expand=False, fill=False, padding=0),
-                clear_support_model_settings)
-            # TODO: remove public settings
-            self.core.add_item("support_model_type", get_support_model_type,
-                               set_support_model_type)
-            grid_thickness = self.gui.get_object("SupportGridThickness")
-            self._gtk_handlers.append((grid_thickness, "value-changed", "support-model-changed"))
-            self.core.add_item("support_grid_thickness", grid_thickness.get_value,
-                               grid_thickness.set_value)
-            grid_height = self.gui.get_object("SupportGridHeight")
-            self._gtk_handlers.append((grid_height, "value-changed", "support-model-changed"))
-            self.core.add_item("support_grid_height", grid_height.get_value, grid_height.set_value)
-            self._gtk_handlers.append((self.gui.get_object("CreateSupportModel"), "clicked",
-                                       self._add_support_model))
-            # support grid defaults
-            self.core.set("support_grid_thickness", 0.5)
-            self.core.set("support_grid_height", 0.5)
-            self.core.set("support_grid_type", "none")
-            self.core.register_chain("get_draw_dimension", self.get_draw_dimension)
-            # handlers
-            self._event_handlers = (
-                ("model-change-after", "support-model-changed"),
-                ("bounds-changed", "support-model-changed"),
-                ("model-selection-changed", "support-model-changed"),
-                ("support-model-changed", self.update_support_model))
-            self.register_gtk_handlers(self._gtk_handlers)
-            self.register_event_handlers(self._event_handlers)
-            self._update_widgets()
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self._setup_qt()
         return True
 
     def teardown(self):
-        if self.gui:
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
             self.unregister_event_handlers(self._event_handlers)
-            self.unregister_gtk_handlers(self._gtk_handlers)
-            self.core.unregister_chain("get_draw_dimension", self.get_draw_dimension)
-            self.core.unregister_ui("model_handling", self.gui.get_object("ModelExtensionsFrame"))
-            self.core.unregister_ui("support_model_type_selector", "none")
-            self.core.unregister_ui_section("support_model_settings")
-            self.core.unregister_ui_section("support_model_type_selector")
+            self.core.unregister_chain('get_draw_dimension', self.get_draw_dimension)
+            self.core.unregister_ui('model_handling', self._support_frame)
+            self.core.unregister_ui('support_model_type_selector', 'none')
+            self.core.unregister_ui_section('support_model_settings')
+            self.core.unregister_ui_section('support_model_type_selector')
+
+    def _setup_qt(self):
+        self._support_frame = self._qtwidgets.QWidget()
+        layout = self._qtwidgets.QVBoxLayout(self._support_frame)
+        type_row = self._qtwidgets.QHBoxLayout()
+        layout.addLayout(type_row)
+        type_row.addWidget(self._qtwidgets.QLabel('Support type'))
+        self.support_model_type_selector = self._qtwidgets.QComboBox()
+        self.support_model_type_selector.currentIndexChanged.connect(lambda index=0: self.core.emit_event('support-model-changed'))
+        type_row.addWidget(self.support_model_type_selector)
+        self.support_settings_box = self._qtwidgets.QWidget()
+        self.support_settings_layout = self._qtwidgets.QVBoxLayout(self.support_settings_box)
+        layout.addWidget(self.support_settings_box)
+        common_grid = self._qtwidgets.QFormLayout()
+        layout.addLayout(common_grid)
+        self.grid_thickness = self._qtwidgets.QDoubleSpinBox()
+        self.grid_thickness.setRange(0.001, 1000000)
+        self.grid_thickness.setDecimals(4)
+        self.grid_thickness.setValue(0.5)
+        self.grid_height = self._qtwidgets.QDoubleSpinBox()
+        self.grid_height.setRange(0.001, 1000000)
+        self.grid_height.setDecimals(4)
+        self.grid_height.setValue(0.5)
+        common_grid.addRow('Thickness', self.grid_thickness)
+        common_grid.addRow('Height', self.grid_height)
+        for control in (self.grid_thickness, self.grid_height):
+            control.valueChanged.connect(lambda value=0: self.core.emit_event('support-model-changed'))
+        self.create_button = self._qtwidgets.QPushButton('Create Support Model')
+        self.create_button.clicked.connect(self._add_support_model)
+        layout.addWidget(self.create_button)
+        self.core.register_ui('model_handling', 'Support', self._support_frame, 0)
+
+        def add_support_model_type(obj, name, **extra_args):
+            self.support_model_type_selector.addItem(name, obj)
+            if self.support_model_type_selector.count() == 1:
+                self.support_model_type_selector.setCurrentIndex(0)
+
+        def clear_support_model_type_selector():
+            self.support_model_type_selector.clear()
+
+        def get_support_model_type():
+            return self.support_model_type_selector.currentData()
+
+        def set_support_model_type(model_type):
+            index = self.support_model_type_selector.findData(model_type)
+            self.support_model_type_selector.setCurrentIndex(index)
+        self.core.register_ui_section('support_model_type_selector', add_support_model_type, clear_support_model_type_selector)
+        self.core.register_ui('support_model_type_selector', 'none', 'none', weight=-100)
+
+        def add_support_model_settings(obj, name, **extra_args):
+            if hasattr(obj, 'get_widget'):
+                obj = obj.get_widget()
+            if isinstance(obj, self._qtwidgets.QWidget):
+                self.support_settings_layout.addWidget(obj)
+
+        def clear_support_model_settings():
+            while self.support_settings_layout.count():
+                item = self.support_settings_layout.takeAt(0)
+                if item.widget():
+                    item.widget().setParent(None)
+        self.core.register_ui_section('support_model_settings', add_support_model_settings, clear_support_model_settings)
+        self.core.add_item('support_model_type', get_support_model_type, set_support_model_type)
+        self.core.add_item('support_grid_thickness', self.grid_thickness.value, self.grid_thickness.setValue)
+        self.core.add_item('support_grid_height', self.grid_height.value, self.grid_height.setValue)
+        self.core.set('support_grid_thickness', 0.5)
+        self.core.set('support_grid_height', 0.5)
+        self.core.set('support_grid_type', 'none')
+        self.core.register_chain('get_draw_dimension', self.get_draw_dimension)
+        self._event_handlers = (('model-change-after', 'support-model-changed'), ('bounds-changed', 'support-model-changed'), ('model-selection-changed', 'support-model-changed'), ('support-model-changed', self.update_support_model))
+        self.register_event_handlers(self._event_handlers)
+        self._update_widgets()
 
     def _update_widgets(self):
-        models = self.core.get("models").get_selected()
+        models = self.core.get('models').get_selected()
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self._support_frame.setVisible(bool(models))
+            grid_type = self.core.get('support_model_type')
+            self.support_settings_box.setVisible(grid_type != 'none')
+            self.create_button.setEnabled(grid_type != 'none')
+            return
         if models:
             self._support_frame.show()
         else:
             self._support_frame.hide()
-        grid_type = self.core.get("support_model_type")
-        details_box = self.gui.get_object("SupportGridDetailsBox")
-        # show/hide the common details (width/height)
-        # enable/disable the "create support model" button
-        create_button = self.gui.get_object("CreateSupportModel")
-        if grid_type == "none":
+        grid_type = self.core.get('support_model_type')
+        if grid_type == 'none':
             details_box.hide()
             create_button.set_sensitive(False)
         else:
@@ -142,18 +131,15 @@ class ModelSupport(pycam.Plugins.PluginBase):
             create_button.set_sensitive(True)
 
     def _add_support_model(self, widget=None):
-        for model_object in self.core.get("current_support_models"):
-            self.core.get("models").add_model(model_object.get_dict(),
-                                              name_template=self.MODEL_NAME_TEMPLATE,
-                                              color=self.core.get("color_support_preview"))
-        # Disable the support model type -> avoid confusing visualization.
-        # (this essentially removes the support grid from the 3D view)
-        self.gui.get_object("SupportGridTypesControl").set_active(0)
+        for model_object in self.core.get('current_support_models'):
+            self.core.get('models').add_model(model_object.get_dict(), name_template=self.MODEL_NAME_TEMPLATE, color=self.core.get('color_support_preview'))
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.support_model_type_selector.setCurrentIndex(0)
 
     def get_draw_dimension(self, low, high):
-        if not self.core.get("show_support_preview"):
+        if not self.core.get('show_support_preview'):
             return
-        support_model_objects = self.core.get("current_support_models", [])
+        support_model_objects = self.core.get('current_support_models', [])
         support_models = []
         for model_object in support_model_objects:
             support_model = model_object.get_model()
@@ -163,23 +149,21 @@ class ModelSupport(pycam.Plugins.PluginBase):
         if model_box is None:
             return
         for index, (mlow, mhigh) in enumerate(zip(model_box.lower, model_box.upper)):
-            if (low[index] is None) or (mlow < low[index]):
+            if low[index] is None or mlow < low[index]:
                 low[index] = mlow
-            if (high[index] is None) or (mhigh > high[index]):
+            if high[index] is None or mhigh > high[index]:
                 high[index] = mhigh
 
     def update_support_model(self, widget=None):
-        old_support_model_objects = self.core.get("current_support_models")
-        selected_models = self.core.get("models").get_selected()
-        grid_type = self.core.get("support_model_type")
+        old_support_model_objects = self.core.get('current_support_models')
+        selected_models = self.core.get('models').get_selected()
+        grid_type = self.core.get('support_model_type')
         new_support_model_objects = []
-        if (grid_type == "none") or (not selected_models):
+        if grid_type == 'none' or not selected_models:
             new_support_model_objects = []
         else:
-            # update the support model
-            self.core.call_chain("get_support_models", selected_models, new_support_model_objects)
+            self.core.call_chain('get_support_models', selected_models, new_support_model_objects)
         if old_support_model_objects != new_support_model_objects:
-            self.core.set("current_support_models", new_support_model_objects)
-            self.core.emit_event("visual-item-updated")
-        # show/hide controls
+            self.core.set('current_support_models', new_support_model_objects)
+            self.core.emit_event('visual-item-updated')
         self._update_widgets()

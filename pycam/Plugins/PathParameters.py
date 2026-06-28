@@ -19,7 +19,7 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 
 
 import pycam.Plugins
-import pycam.Gui.ControlsGTK
+import pycam.Gui.ControlsQt as controls
 import pycam.Toolpath.MotionGrid
 
 
@@ -30,7 +30,7 @@ class PathParamOverlap(pycam.Plugins.PluginBase):
 
     def setup(self):
         # configure the input/output converter
-        self.control = pycam.Gui.ControlsGTK.InputNumber(
+        self.control = controls.InputNumber(
             lower=0, upper=99, digits=0, increment=10,
             change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
         self.control.set_conversion(
@@ -52,7 +52,7 @@ class PathParamStepDown(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputNumber(
+        self.control = controls.InputNumber(
             lower=0.01, digits=2, start=1,
             change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
         self.core.get("register_parameter")("process", "step_down", self.control)
@@ -71,7 +71,7 @@ class PathParamMaterialAllowance(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputNumber(
+        self.control = controls.InputNumber(
             start=0, lower=0, digits=2,
             change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
         self.core.get("register_parameter")("process", "material_allowance", self.control)
@@ -90,7 +90,7 @@ class PathParamMillingStyle(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             (("ignore", pycam.Toolpath.MotionGrid.MillingStyle.IGNORE.value),
              ("climb / down", pycam.Toolpath.MotionGrid.MillingStyle.CLIMB.value),
              ("conventional / up", pycam.Toolpath.MotionGrid.MillingStyle.CONVENTIONAL.value)),
@@ -113,7 +113,7 @@ class PathParamGridDirection(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             (("x", pycam.Toolpath.MotionGrid.GridDirection.X.value),
              ("y", pycam.Toolpath.MotionGrid.GridDirection.Y.value),
              ("xy", pycam.Toolpath.MotionGrid.GridDirection.XY.value)),
@@ -136,7 +136,7 @@ class PathParamSpiralDirection(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             (("outside -> center", pycam.Toolpath.MotionGrid.SpiralDirection.IN.value),
              ("center -> outside", pycam.Toolpath.MotionGrid.SpiralDirection.OUT.value)),
             change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
@@ -157,7 +157,7 @@ class PathParamPattern(pycam.Plugins.PluginBase):
 
     def setup(self):
         self.choices = []
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             [], change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
         self.core.get("register_parameter")("process", "path_pattern", self.control)
         self.core.get("register_parameter_group")(
@@ -206,7 +206,7 @@ class PathParamRoundedSpiralCorners(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputCheckBox(
+        self.control = controls.InputCheckBox(
             change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
         self.core.get("register_parameter")("path_pattern", "rounded_corners", self.control)
         self.core.register_ui("process_path_parameters", "Rounded corners",
@@ -224,7 +224,7 @@ class PathParamRadiusCompensation(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputCheckBox(
+        self.control = controls.InputCheckBox(
             change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
         self.core.get("register_parameter")("process", "radius_compensation", self.control)
         self.core.register_ui("process_path_parameters", "Radius compensation",
@@ -242,7 +242,7 @@ class PathParamTraceModel(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputTable(
+        self.control = controls.InputTable(
             [], change_handler=lambda widget=None: self.core.emit_event("process-control-changed"))
         self.core.get("register_parameter")("process", "trace_models", self.control)
         self.core.register_ui("process_path_parameters", "Trace models (2D)",
@@ -272,7 +272,7 @@ class PathParamPocketingType(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             (("none", pycam.Toolpath.MotionGrid.PocketingType.NONE.value),
              ("holes", pycam.Toolpath.MotionGrid.PocketingType.HOLES.value),
              ("material", pycam.Toolpath.MotionGrid.PocketingType.MATERIAL.value)),

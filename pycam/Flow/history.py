@@ -135,3 +135,5 @@ def rollback_history_on_failure(settings):
             _log.warning("Reverting changes due a failure: %s", exc)
             if start_count != history.get_undo_steps_count():
                 history.restore_previous_state()
+    else:
+        yield

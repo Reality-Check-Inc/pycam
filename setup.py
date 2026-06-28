@@ -64,13 +64,13 @@ setup(
     author="Lars Kruse",
     author_email="devel@sumpfralle.de",
     provides=["pycam"],
-    requires=["PyOpenGL", "PyYAML"],
+    requires=["PyOpenGL", "PySide6", "PyYAML"],
     url="http://pycam.sourceforge.net/",
     download_url="http://sourceforge.net/projects/pycam/files",
     keywords=["3-axis", "cnc", "cam", "toolpath", "machining", "g-code"],
     long_description="""IMPORTANT NOTE: Please read the list of requirements:
 http://pycam.sourceforge.net/requirements
-Basically you will need Python3, GTK and OpenGL.
+Basically you will need Python3, PySide6/Qt and OpenGL.
 
 Windows: select Python 3.X in the following dialog.
 """,
@@ -83,7 +83,7 @@ Windows: select Python 3.X in the following dialog.
         "License :: OSI Approved :: GNU General Public License (GPL)",
         "Topic :: Scientific/Engineering",
         "Environment :: Win32 (MS Windows)",
-        "Environment :: X11 Applications :: GTK",
+        "Environment :: X11 Applications :: Qt",
         "Intended Audience :: Manufacturing",
         "Operating System :: Microsoft :: Windows",
         "Operating System :: MacOS :: MacOS X",

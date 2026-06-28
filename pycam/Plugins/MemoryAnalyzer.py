@@ -16,70 +16,89 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
-
-
 import csv
 from io import StringIO
-
 import pycam.Plugins
 import pycam.Utils.log
-
 _log = pycam.Utils.log.get_logger()
 
-
 class MemoryAnalyzer(pycam.Plugins.PluginBase):
-
-    UI_FILE = "memory_analyzer.ui"
-    DEPENDS = ["Clipboard"]
-    CATEGORIES = ["System"]
+    DEPENDS = ['Clipboard']
+    CATEGORIES = ['System']
 
     def setup(self):
-        if not self._gtk:
-            return False
-        if self.gui:
-            # menu item and shortcut
-            self.toggle_action = self.gui.get_object("ToggleMemoryAnalyzerAction")
-            self._gtk_handlers = []
-            self._gtk_handlers.append((self.toggle_action, "toggled", self.toggle_window))
-            self.register_gtk_accelerator("memory_analyzer", self.toggle_action, None,
-                                          "ToggleMemoryAnalyzerAction")
-            self.core.register_ui("view_menu", "ToggleMemoryAnalyzerAction", self.toggle_action,
-                                  80)
-            # the window
-            self.window = self.gui.get_object("MemoryAnalyzerWindow")
-            self.window.set_default_size(500, 400)
-            hide_window = lambda *args: self.toggle_window(value=False)
-            self._gtk_handlers.extend([
-                (self.window, "delete-event", hide_window),
-                (self.window, "destroy", hide_window),
-                (self.gui.get_object("MemoryAnalyzerCloseButton"), "clicked", hide_window),
-                (self.gui.get_object("MemoryAnalyzerCopyButton"), "clicked",
-                 self.copy_to_clipboard),
-                (self.gui.get_object("MemoryAnalyzerRefreshButton"), "clicked",
-                 self.refresh_memory_analyzer)])
-            self.model = self.gui.get_object("MemoryAnalyzerModel")
-            # window state
-            self._window_position = None
-            # check if "heapy" is available - this disables all widgets
-            try:
-                import guppy
-            except ImportError:
-                self._guppy = None
-                self.gui.get_object("MemoryAnalyzerDataBox").hide()
-            else:
-                self._guppy = guppy
-                self.gui.get_object("MemoryAnalyzerBrokenLabel").hide()
-            self.register_gtk_handlers(self._gtk_handlers)
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self._setup_qt()
         return True
 
     def teardown(self):
-        if self.gui:
-            self.unregister_gtk_handlers(self._gtk_handlers)
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
             self.window.hide()
-            self.core.unregister_ui("view_menu", self.toggle_action)
-            self.unregister_gtk_accelerator("memory_analyzer", self.toggle_action)
+            self.unregister_qt_action('view_menu', self.toggle_action)
+
+    def _setup_qt(self):
+        self.toggle_action = self._qtgui.QAction('Memory Analyzer', self.core.get('main_window'))
+        self.toggle_action.setCheckable(True)
+        self.toggle_action.toggled.connect(lambda checked=False: self.toggle_window(value=checked))
+        self.register_qt_action('view_menu', self.toggle_action, 'Memory Analyzer', 80)
+        self.window = self._qtwidgets.QDialog(self.core.get('main_window'))
+        self.window.setWindowTitle('Memory Analyzer')
+        self.window.resize(500, 400)
+        layout = self._qtwidgets.QVBoxLayout(self.window)
+        self.info_label = self._qtwidgets.QLabel()
+        self.info_label.setWordWrap(True)
+        layout.addWidget(self.info_label)
+        self.model = self._qtwidgets.QTableWidget()
+        self.model.setColumnCount(4)
+        self.model.setHorizontalHeaderLabels(('Type', 'Count', 'Size (all) [kB]', 'Average size [B]'))
+        self.model.horizontalHeader().setStretchLastSection(True)
+        self.model.setEditTriggers(self._qtwidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        layout.addWidget(self.model)
+        button_row = self._qtwidgets.QHBoxLayout()
+        layout.addLayout(button_row)
+        self.refresh_button = self._qtwidgets.QPushButton('Refresh')
+        self.copy_button = self._qtwidgets.QPushButton('Copy')
+        close_button = self._qtwidgets.QPushButton('Close')
+        self.refresh_button.clicked.connect(self.refresh_memory_analyzer)
+        self.copy_button.clicked.connect(self.copy_to_clipboard)
+        close_button.clicked.connect(lambda checked=False: self.toggle_window(value=False))
+        button_row.addWidget(self.refresh_button)
+        button_row.addWidget(self.copy_button)
+        button_row.addStretch(1)
+        button_row.addWidget(close_button)
+        self.window.finished.connect(lambda result=0: self.toggle_window(value=False))
+        self._window_position = None
+        try:
+            import guppy
+        except ImportError:
+            self._guppy = None
+            self.info_label.setText('The optional guppy package is not installed.')
+            self.model.hide()
+            self.refresh_button.setEnabled(False)
+            self.copy_button.setEnabled(False)
+        else:
+            self._guppy = guppy
+            self.info_label.hide()
 
     def toggle_window(self, widget=None, value=None, action=None):
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            checkbox_state = self.window.isVisible()
+            if value is None:
+                new_state = checkbox_state
+            elif action is None:
+                new_state = value
+            else:
+                new_state = action
+            self.toggle_action.blockSignals(True)
+            self.toggle_action.setChecked(bool(new_state))
+            self.toggle_action.blockSignals(False)
+            if new_state:
+                self.refresh_memory_analyzer()
+                self.window.show()
+                self.window.raise_()
+            else:
+                self.window.hide()
+            return True
         checkbox_state = self.toggle_action.get_active()
         if value is None:
             new_state = checkbox_state
@@ -96,14 +115,20 @@ class MemoryAnalyzer(pycam.Plugins.PluginBase):
             self._window_position = self.window.get_position()
             self.window.hide()
         self.toggle_action.set_active(new_state)
-        # don't destroy the window with a "destroy" event
         return True
 
     def refresh_memory_analyzer(self, widget=None):
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.model.setRowCount(0)
+            if not self._guppy:
+                return
+            self.info_label.setText('Loading...')
+            self.info_label.show()
+            self.refresh_button.setEnabled(False)
+            self.copy_button.setEnabled(False)
+            self._qtcore.QTimer.singleShot(0, self._refresh_data_in_background)
+            return
         self.model.clear()
-        self.gui.get_object("MemoryAnalyzerLoadingLabel").show()
-        for objname in ("MemoryAnalyzerRefreshButton", "MemoryAnalyzerCopyButton"):
-            self.gui.get_object(objname).set_sensitive(False)
         self._gobject.idle_add(self._refresh_data_in_background)
 
     def _refresh_data_in_background(self):
@@ -112,17 +137,25 @@ class MemoryAnalyzer(pycam.Plugins.PluginBase):
         memory_state = self._guppy.hpy().heap()
         for row in memory_state.stat.get_rows():
             item = (row.name, row.count, row.size / 1024, row.size / row.count)
+            if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+                row_index = self.model.rowCount()
+                self.model.insertRow(row_index)
+                for column, value in enumerate(item):
+                    self.model.setItem(row_index, column, self._qtwidgets.QTableWidgetItem(str(value)))
+                continue
             self.model.append(item)
-        for objname in ("MemoryAnalyzerRefreshButton", "MemoryAnalyzerCopyButton"):
-            self.gui.get_object(objname).set_sensitive(True)
-        self.gui.get_object("MemoryAnalyzerRefreshButton").set_sensitive(True)
-        self.gui.get_object("MemoryAnalyzerLoadingLabel").hide()
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.refresh_button.setEnabled(True)
+            self.copy_button.setEnabled(True)
+            self.info_label.hide()
+            return
 
     def copy_to_clipboard(self, widget=None):
         text_buffer = StringIO()
         writer = csv.writer(text_buffer)
-        writer.writerow(("Type", "Count", "Size (all) [kB]", "Average size [B]"))
-        for row in self.model:
-            writer.writerow(row)
-        self.core.get("clipboard-set")(text_buffer.getvalue())
+        writer.writerow(('Type', 'Count', 'Size (all) [kB]', 'Average size [B]'))
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            for row in range(self.model.rowCount()):
+                writer.writerow([self.model.item(row, column).text() if self.model.item(row, column) else '' for column in range(self.model.columnCount())])
+        self.core.get('clipboard-set')(text_buffer.getvalue())
         text_buffer.close()

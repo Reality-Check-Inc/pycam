@@ -62,7 +62,7 @@ models:
                     type: file
                     location: samples/Box0.stl
             X-Application:
-                pycam-gtk:
+                pycam-qt:
                     name: Example 3D Model
                     color: { red: 0.1, green: 0.4, blue: 1.0, alpha: 0.8 }
 
@@ -73,14 +73,14 @@ tools:
             radius: 3
             feed: 600
             spindle: {speed: 1000.0, spin_up_delay: 2.0, spin_up_enabled: true}
-            X-Application: { pycam-gtk: { name: Big Tool } }
+            X-Application: { pycam-qt: { name: Big Tool } }
         fine:
             tool_id: 2
             shape: ball_nose
             radius: 1
             feed: 1200
             spindle: {speed: 1000.0, spin_up_delay: 2.0, spin_up_enabled: true}
-            X-Application: { pycam-gtk: { name: Small Tool } }
+            X-Application: { pycam-qt: { name: Small Tool } }
 
 processes:
         process_slicing:
@@ -90,21 +90,21 @@ processes:
             step_down: 3.0
             grid_direction: y
             milling_style: ignore
-            X-Application: { pycam-gtk: { name: Slice (rough) } }
+            X-Application: { pycam-qt: { name: Slice (rough) } }
         process_surfacing:
             strategy: surface
             overlap: 0.80
             step_down: 1.0
             grid_direction: x
             milling_style: ignore
-            X-Application: { pycam-gtk: { name: Surface (fine) } }
+            X-Application: { pycam-qt: { name: Surface (fine) } }
 
 bounds:
         minimal:
             specification: margins
             lower: [5, 5, 0]
             upper: [5, 5, 1]
-            X-Application: { pycam-gtk: { name: minimal } }
+            X-Application: { pycam-qt: { name: minimal } }
 
 tasks:
         rough:
@@ -113,14 +113,14 @@ tasks:
             process: process_slicing
             bounds: minimal
             collision_models: [ model ]
-            X-Application: { pycam-gtk: { name: Quick Removal } }
+            X-Application: { pycam-qt: { name: Quick Removal } }
         fine:
             type: milling
             tool: fine
             process: process_surfacing
             bounds: minimal
             collision_models: [ model ]
-            X-Application: { pycam-gtk: { name: Finishing } }
+            X-Application: { pycam-qt: { name: Finishing } }
 
 export_settings:
         milling:
@@ -129,7 +129,7 @@ export_settings:
               plunge_feedrate: 100
               safety_height: 25
               step_width: {x: 0.0001, y: 0.0001, z: 0.0001}
-            X-Application: { pycam-gtk: { name: Milling Settings } }
+            X-Application: { pycam-qt: { name: Milling Settings } }
 """
 
 log = pycam.Utils.log.get_logger()

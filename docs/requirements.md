@@ -15,31 +15,31 @@ Linux
 Install the following packages with your package manager (see below):
 
 -   **python3**
--   **python3-gi**
+-   **python3-pyside6** or **pyside6**
 -   **python3-opengl**
--   **gir1.2-gtk-3.0** (GTK: at least v3.16)
+-   **python3-yaml**
 
-If your distribution does not ship GTK v3.16 or newer (e.g. Debian Jessie contains only v3.14),
-then you need to use an older release of PyCAM. The older releases (e.g. v0.6.x) depend on Python2
-and GTK2 - thus they should work well even with rather old distributions.
+If your distribution does not ship PySide6, install it with `pip` or use an
+older release of PyCAM. Older releases used GTK and may be a better fit for
+older distributions.
 
 ### Debian / Ubuntu
 
 Run the following command in a *root* terminal:
 
-    apt-get install python3-gi python3-opengl gir1.2-gtk-3.0
+    apt-get install python3-pyside6 python3-opengl python3-yaml
 
 ### OpenSuSE
 
 Run the following command in a *root* terminal:
 
-    zypper install python3-gi python3-opengl
+    zypper install python3-pyside6 python3-opengl python3-yaml
 
 ### Fedora
 
 Run the following command in a *root* terminal:
 
-    yum install python3-gi python3-opengl
+    yum install python3-pyside6 python3-opengl python3-yaml
 
 Windows
 -------

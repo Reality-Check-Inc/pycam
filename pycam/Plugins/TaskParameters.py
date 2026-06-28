@@ -18,8 +18,8 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
 
 
-import pycam.Gui.ControlsGTK
 import pycam.Plugins
+import pycam.Gui.ControlsQt as controls
 
 
 class TaskParamCollisionModels(pycam.Plugins.PluginBase):
@@ -28,11 +28,12 @@ class TaskParamCollisionModels(pycam.Plugins.PluginBase):
     CATEGORIES = ["Model", "Task", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputTable(
+        self.control = controls.InputTable(
             [], change_handler=lambda widget=None: self.core.emit_event("task-control-changed"))
         # The usual height of "-1" seems to hide this widget at least for the GTK version
         # shipped with 12.04 and 13.04 - see https://github.com/SebKuzminsky/pycam/issues/43.
-        self.control.get_widget().set_size_request(240, 120)
+        widget = self.control.get_widget()
+        widget.setMinimumSize(240, 120)
         self.core.get("register_parameter")("task", "collision_models", self.control)
         self.core.register_ui("task_models", "", self.control.get_widget(), weight=5)
         self.core.register_event("model-list-changed", self._update_models)
@@ -60,7 +61,7 @@ class TaskParamTool(pycam.Plugins.PluginBase):
     CATEGORIES = ["Tool", "Task", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             [], change_handler=lambda widget=None: self.core.emit_event("task-control-changed"))
         self.core.get("register_parameter")("task", "tool", self.control)
         self.core.register_ui("task_components", "Tool", self.control.get_widget(), weight=10)
@@ -70,7 +71,7 @@ class TaskParamTool(pycam.Plugins.PluginBase):
     def teardown(self):
         self.core.unregister_event("tool-list-changed", self._update_tools)
         self.core.get("unregister_parameter")("task", "tool")
-        self.core.unregister_ui("task_models", self.control.get_widget())
+        self.core.unregister_ui("task_components", self.control.get_widget())
 
     def _update_tools(self):
         choices = []
@@ -85,7 +86,7 @@ class TaskParamProcess(pycam.Plugins.PluginBase):
     CATEGORIES = ["Process", "Task", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             [], change_handler=lambda widget=None: self.core.emit_event("task-control-changed"))
         self.core.get("register_parameter")("task", "process", self.control)
         self.core.register_ui("task_components", "Process", self.control.get_widget(), weight=20)
@@ -95,7 +96,7 @@ class TaskParamProcess(pycam.Plugins.PluginBase):
     def teardown(self):
         self.core.unregister_event("process-list-changed", self._update_processes)
         self.core.get("unregister_parameter")("task", "process")
-        self.core.unregister_ui("task_models", self.control.get_widget())
+        self.core.unregister_ui("task_components", self.control.get_widget())
 
     def _update_processes(self):
         choices = []
@@ -111,7 +112,7 @@ class TaskParamBounds(pycam.Plugins.PluginBase):
     CATEGORIES = ["Bounds", "Task", "Parameter"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputChoice(
+        self.control = controls.InputChoice(
             [], change_handler=lambda widget=None: self.core.emit_event("task-control-changed"))
         self.core.get("register_parameter")("task", "bounds", self.control)
         self.core.register_ui("task_components", "Bounds", self.control.get_widget(), weight=30)
@@ -121,7 +122,7 @@ class TaskParamBounds(pycam.Plugins.PluginBase):
     def teardown(self):
         self.core.unregister_event("bounds-list-changed", self._update_bounds)
         self.core.get("unregister_parameter")("task", "bounds")
-        self.core.unregister_ui("task_models", self.control.get_widget())
+        self.core.unregister_ui("task_components", self.control.get_widget())
 
     def _update_bounds(self):
         choices = []

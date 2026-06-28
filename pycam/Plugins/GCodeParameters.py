@@ -18,7 +18,7 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
 
 import pycam.Plugins
-import pycam.Gui.ControlsGTK
+import pycam.Gui.ControlsQt as controls
 from pycam.Toolpath import ToolpathPathMode
 
 
@@ -29,7 +29,7 @@ class GCodeSafetyHeight(pycam.Plugins.PluginBase):
 
     def setup(self):
         # TODO: update the current filters after a change
-        self.control = pycam.Gui.ControlsGTK.InputNumber(
+        self.control = controls.InputNumber(
             digits=1,
             change_handler=lambda *args: self.core.emit_event("export-settings-control-changed"))
         self.core.get("register_parameter")("toolpath_profile", "safety_height", self.control)
@@ -48,7 +48,7 @@ class GCodePlungeFeedrate(pycam.Plugins.PluginBase):
     CATEGORIES = ["GCode"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputNumber(
+        self.control = controls.InputNumber(
             digits=1,
             change_handler=lambda *args: self.core.emit_event("export-settings-control-changed"))
         self.core.get("register_parameter")("toolpath_profile", "plunge_feedrate", self.control)
@@ -68,7 +68,7 @@ class GCodeFilenameExtension(pycam.Plugins.PluginBase):
     CATEGORIES = ["GCode"]
 
     def setup(self):
-        self.control = pycam.Gui.ControlsGTK.InputString(
+        self.control = controls.InputString(
             max_length=6,
             change_handler=lambda *args: self.core.emit_event("export-settings-control-changed"))
         self.core.get("register_parameter")("toolpath_profile", "filename_extension",
@@ -88,13 +88,13 @@ class GCodeStepWidth(pycam.Plugins.PluginBase):
     CATEGORIES = ["GCode"]
 
     def setup(self):
-        self._table = pycam.Gui.ControlsGTK.ParameterSection()
+        self._table = controls.ParameterSection()
         self.core.register_ui("gcode_preferences", "Step precision", self._table.get_widget())
         self.core.register_ui_section("gcode_step_width", self._table.add_widget,
                                       self._table.clear_widgets)
         self.controls = []
         for key in "xyz":
-            control = pycam.Gui.ControlsGTK.InputNumber(
+            control = controls.InputNumber(
                 digits=8, start=0.0001, increment=0.00005, lower=0.00000001,
                 change_handler=lambda *args: self.core.emit_event(
                     "export-settings-control-changed"))
@@ -122,25 +122,25 @@ class GCodeCornerStyle(pycam.Plugins.PluginBase):
     CATEGORIES = ["GCode"]
 
     def setup(self):
-        self._table = pycam.Gui.ControlsGTK.ParameterSection()
+        self._table = controls.ParameterSection()
         self.core.register_ui("gcode_preferences", "Corner style", self._table.get_widget())
         self.core.register_ui_section("gcode_corner_style", self._table.add_widget,
                                       self._table.clear_widgets)
-        self.motion_tolerance = pycam.Gui.ControlsGTK.InputNumber(
+        self.motion_tolerance = controls.InputNumber(
             digits=3, lower=0,
             change_handler=lambda *args: self.core.emit_event("export-settings-control-changed"))
         self.core.register_ui("gcode_corner_style", "Motion blending tolerance",
                               self.motion_tolerance.get_widget(), weight=30)
         self.core.get("register_parameter")(
             "toolpath_profile", ("corner_style", "motion_tolerance"), self.motion_tolerance)
-        self.naive_tolerance = pycam.Gui.ControlsGTK.InputNumber(
+        self.naive_tolerance = controls.InputNumber(
             digits=3, lower=0,
             change_handler=lambda *args: self.core.emit_event("export-settings-control-changed"))
         self.core.register_ui("gcode_corner_style", "Naive CAM tolerance",
                               self.naive_tolerance.get_widget(), weight=50)
         self.core.get("register_parameter")(
             "toolpath_profile", ("corner_style", "naive_tolerance"), self.naive_tolerance)
-        self.path_mode = pycam.Gui.ControlsGTK.InputChoice(
+        self.path_mode = controls.InputChoice(
             (("Exact path mode (G61)", ToolpathPathMode.CORNER_STYLE_EXACT_PATH.value),
              ("Exact stop mode (G61.1)", ToolpathPathMode.CORNER_STYLE_EXACT_STOP.value),
              ("Continuous with maximum speed (G64)",
@@ -148,7 +148,7 @@ class GCodeCornerStyle(pycam.Plugins.PluginBase):
              ("Continuous with tolerance (G64 P/Q)",
               ToolpathPathMode.CORNER_STYLE_OPTIMIZE_TOLERANCE.value)),
             change_handler=lambda *args: self.core.emit_event("export-settings-control-changed"))
-        self.path_mode.get_widget().connect("changed", self.update_widgets)
+        self.path_mode.get_widget().currentIndexChanged.connect(self.update_widgets)
         self.core.register_ui("gcode_corner_style", "Path mode", self.path_mode.get_widget(),
                               weight=10)
         self.core.get("register_parameter")(
@@ -170,4 +170,5 @@ class GCodeCornerStyle(pycam.Plugins.PluginBase):
                              == ToolpathPathMode.CORNER_STYLE_OPTIMIZE_TOLERANCE)
         controls = (self.motion_tolerance, self.naive_tolerance)
         for control in controls:
-            control.get_widget().set_sensitive(enable_tolerances)
+            widget = control.get_widget()
+            widget.setEnabled(enable_tolerances)

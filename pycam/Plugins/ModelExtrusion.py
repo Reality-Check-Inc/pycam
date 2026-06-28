@@ -16,64 +16,66 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
-
-
 import math
-
 import pycam.Plugins
-
-
-EXTRUSION_TYPES = (("radius_up", "Radius (bulge)", "ExtrusionRadiusUpIcon"),
-                   ("radius_down", "Radius (valley)", "ExtrusionRadiusDownIcon"),
-                   ("skewed", "Chamfer", "ExtrusionChamferIcon"),
-                   ("sine", "Sine", "ExtrusionSineIcon"),
-                   ("sigmoid", "Sigmoid", "ExtrusionSigmoidIcon"))
-
+EXTRUSION_TYPES = (('radius_up', 'Radius (bulge)', 'ExtrusionRadiusUpIcon'), ('radius_down', 'Radius (valley)', 'ExtrusionRadiusDownIcon'), ('skewed', 'Chamfer', 'ExtrusionChamferIcon'), ('sine', 'Sine', 'ExtrusionSineIcon'), ('sigmoid', 'Sigmoid', 'ExtrusionSigmoidIcon'))
 
 class ModelExtrusion(pycam.Plugins.PluginBase):
-
-    UI_FILE = "model_extrusion.ui"
-    DEPENDS = ["Models"]
-    CATEGORIES = ["Model"]
+    DEPENDS = ['Models']
+    CATEGORIES = ['Model']
 
     def setup(self):
-        if self.gui:
-            extrusion_frame = self.gui.get_object("ModelExtrusionFrame")
-            extrusion_frame.unparent()
-            self._gtk_handlers = ((self.gui.get_object("ExtrudeButton"), "clicked",
-                                   self._extrude_model), )
-            self._event_handlers = (
-                ("model-change-after", self._update_extrude_widgets),
-                ("model-selection-changed", self._update_extrude_widgets))
-            self.core.register_ui("model_handling", "Extrusion", extrusion_frame, 5)
-            self.gui.get_object("ExtrusionHeight").set_value(1)
-            self.gui.get_object("ExtrusionWidth").set_value(1)
-            self.gui.get_object("ExtrusionGrid").set_value(0.5)
-            extrusion_model = self.gui.get_object("ExtrusionTypeModel")
-            for row in EXTRUSION_TYPES:
-                extrusion_model.append((row[0], row[1], self.gui.get_object(row[2]).get_pixbuf()))
-            self.gui.get_object("ExtrusionTypeSelector").set_active(0)
-            self.register_gtk_handlers(self._gtk_handlers)
-            self.register_event_handlers(self._event_handlers)
-            self._update_extrude_widgets()
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self._setup_qt()
         return True
 
     def teardown(self):
-        if self.gui:
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
             self.unregister_event_handlers(self._event_handlers)
-            self.unregister_gtk_handlers(self._gtk_handlers)
-            self.core.unregister_ui("model_handling", self.gui.get_object("ModelExtrusionFrame"))
+            self.core.unregister_ui('model_handling', self.extrusion_frame)
+
+    def _setup_qt(self):
+        self.extrusion_frame = self._qtwidgets.QWidget()
+        layout = self._qtwidgets.QFormLayout(self.extrusion_frame)
+        self.extrusion_type = self._qtwidgets.QComboBox()
+        for type_key, label, icon_name in EXTRUSION_TYPES:
+            self.extrusion_type.addItem(label, type_key)
+        self.extrusion_height = self._qtwidgets.QDoubleSpinBox()
+        self.extrusion_height.setRange(-1000000, 1000000)
+        self.extrusion_height.setDecimals(4)
+        self.extrusion_height.setValue(1)
+        self.extrusion_width = self._qtwidgets.QDoubleSpinBox()
+        self.extrusion_width.setRange(0.0001, 1000000)
+        self.extrusion_width.setDecimals(4)
+        self.extrusion_width.setValue(1)
+        self.extrusion_grid = self._qtwidgets.QDoubleSpinBox()
+        self.extrusion_grid.setRange(0.0001, 1000000)
+        self.extrusion_grid.setDecimals(4)
+        self.extrusion_grid.setValue(0.5)
+        layout.addRow('Type', self.extrusion_type)
+        layout.addRow('Height', self.extrusion_height)
+        layout.addRow('Width', self.extrusion_width)
+        layout.addRow('Grid', self.extrusion_grid)
+        button = self._qtwidgets.QPushButton('Extrude')
+        button.clicked.connect(self._extrude_model)
+        layout.addRow(button)
+        self.core.register_ui('model_handling', 'Extrusion', self.extrusion_frame, 5)
+        self._event_handlers = (('model-change-after', self._update_extrude_widgets), ('model-selection-changed', self._update_extrude_widgets))
+        self.register_event_handlers(self._event_handlers)
+        self._update_extrude_widgets()
 
     def _get_extrudable_models(self):
-        models = self.core.get("models").get_selected()
+        models = self.core.get('models').get_selected()
         extrudables = []
         for model in models:
-            if (model is not None) and hasattr(model.get_model(), "extrude"):
+            if model is not None and hasattr(model.get_model(), 'extrude'):
                 extrudables.append(model)
         return extrudables
 
     def _update_extrude_widgets(self):
-        extrude_widget = self.gui.get_object("ModelExtrusionFrame")
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.extrusion_frame.setVisible(bool(self._get_extrudable_models()))
+            return
         if self._get_extrudable_models():
             extrude_widget.show()
         else:
@@ -83,39 +85,36 @@ class ModelExtrusion(pycam.Plugins.PluginBase):
         selected_models = self._get_extrudable_models()
         if not selected_models:
             return
-        extrusion_type_selector = self.gui.get_object("ExtrusionTypeSelector")
-        type_model = extrusion_type_selector.get_model()
-        type_active = extrusion_type_selector.get_active()
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            type_string = self.extrusion_type.currentData()
+            height = self.extrusion_height.value()
+            width = self.extrusion_width.value()
+            grid_size = self.extrusion_grid.value()
+            type_active = 0
         if type_active >= 0:
-            type_string = type_model[type_active][0]
-            height = self.gui.get_object("ExtrusionHeight").get_value()
-            width = self.gui.get_object("ExtrusionWidth").get_value()
-            grid_size = self.gui.get_object("ExtrusionGrid").get_value()
-            if type_string == "radius_up":
-                func = lambda x: height * math.sqrt((width ** 2 - max(0, width - x) ** 2))
-            elif type_string == "radius_down":
-                func = lambda x: \
-                    height * (1 - math.sqrt((width ** 2 - min(width, x) ** 2)) / width)
-            elif type_string == "skewed":
+            if self.core.get('gui_backend') != 'qt':
+                type_string = type_model[type_active][0]
+            if type_string == 'radius_up':
+                func = lambda x: height * math.sqrt(width ** 2 - max(0, width - x) ** 2)
+            elif type_string == 'radius_down':
+                func = lambda x: height * (1 - math.sqrt(width ** 2 - min(width, x) ** 2) / width)
+            elif type_string == 'skewed':
                 func = lambda x: height * min(1, x / width)
-            elif type_string == "sine":
+            elif type_string == 'sine':
                 func = lambda x: height * math.sin(min(x, width) / width * math.pi / 2)
-            elif type_string == "sigmoid":
-                func = lambda x: \
-                    height * ((math.sin(((min(x, width) / width) - 0.5) * math.pi) + 1) / 2)
+            elif type_string == 'sigmoid':
+                func = lambda x: height * ((math.sin((min(x, width) / width - 0.5) * math.pi) + 1) / 2)
             else:
-                self.log.error("Unknown extrusion type selected: %s", type_string)
+                self.log.error('Unknown extrusion type selected: %s', type_string)
                 return
-            progress = self.core.get("progress")
-            progress.update(text="Extruding models")
-            progress.set_multiple(len(selected_models), "Model")
+            progress = self.core.get('progress')
+            progress.update(text='Extruding models')
+            progress.set_multiple(len(selected_models), 'Model')
             for model in selected_models:
-                new_model = model.get_model().extrude(stepping=grid_size, func=func,
-                                                      callback=progress.update)
+                new_model = model.get_model().extrude(stepping=grid_size, func=func, callback=progress.update)
                 if new_model:
-                    self.core.get("models").add_model(new_model,
-                                                      name_template="Extruded model #%d")
+                    self.core.get('models').add_model(new_model, name_template='Extruded model #%d')
                 else:
-                    self.log.info("Extruded model is empty")
+                    self.log.info('Extruded model is empty')
                 progress.update_multiple()
             progress.finish()

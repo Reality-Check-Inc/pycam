@@ -18,17 +18,16 @@ __event_handlers = []
 __mainloop = []
 
 
-def get_mainloop(use_gtk=False):
+def get_mainloop(use_qt=False):
     """create new or return an existing mainloop
 
-    @param use_gtk: supply Gtk with timeslots for event handling (active if this parameter is True
-        at least once)
+    @param use_qt: kept for callers that explicitly request the Qt event loop
     """
     try:
         mainloop = __mainloop[0]
     except IndexError:
         try:
-            mainloop = GtkMainLoop()
+            mainloop = QtMainLoop()
         except ImportError:
             log.warning("No event loop is available")
             mainloop = None
@@ -36,13 +35,13 @@ def get_mainloop(use_gtk=False):
     return mainloop
 
 
-class GtkMainLoop:
+class QtMainLoop:
 
     def __init__(self):
-        import gi
-        gi.require_version("Gtk", "3.0")
-        from gi.repository import Gtk
-        self._gtk = Gtk
+        from PySide6 import QtWidgets
+        self._app = QtWidgets.QApplication.instance()
+        if self._app is None:
+            raise ImportError("No QApplication is available")
         self._is_running = False
 
     def run(self):
@@ -51,7 +50,7 @@ class GtkMainLoop:
             return
         self._is_running = True
         try:
-            self._gtk.main()
+            self._app.exec()
         except KeyboardInterrupt:
             pass
         self._is_running = False
@@ -59,13 +58,12 @@ class GtkMainLoop:
     def stop(self):
         if self._is_running:
             log.debug("Stopping main loop")
-            self._gtk.main_quit()
+            self._app.quit()
         else:
             log.info("Main loop was stopped before")
 
     def update(self):
-        while self._gtk.events_pending():
-            self._gtk.main_iteration()
+        self._app.processEvents()
 
 
 def get_event_handler():

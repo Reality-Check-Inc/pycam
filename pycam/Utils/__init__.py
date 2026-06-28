@@ -19,13 +19,14 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 
 import enum
 import os
+from pathlib import Path
 import re
 import socket
 import sys
 import traceback
-import urllib
+from urllib.error import URLError
 from urllib.parse import urlparse
-from urllib.request import url2pathname
+from urllib.request import url2pathname, urlopen, urlretrieve
 # this is imported below on demand
 # import win32com
 # import win32api
@@ -74,14 +75,14 @@ def get_application_key():
     """ get the somehow unique name of the running application
 
     This application key can be used to distinguish application-specific namespaces in the data
-    storage (e.g. "pycam-gtk" or "pycam-cli").
+    storage (e.g. "pycam-qt" or "pycam-cli").
     """
     return __application_key[0] if __application_key else None
 
 
 def get_case_insensitive_file_pattern(pattern):
     """ Convert something like "*.svg" into "*.[sS][vV][gG]" - as it is
-        required for GTK's FileFilter.
+        useful for toolkit file filters.
     """
     result = []
     char_match = re.compile(r"[a-zA-Z]")
@@ -138,8 +139,11 @@ class URIHandler:
             self._uri = location._uri
         elif not location:
             self._uri = urlparse(self.DEFAULT_PREFIX)
-        elif (get_platform() == OSPlatform.WINDOWS) and (location[1:3] == ":\\"):
-            self._uri = urlparse(self.DEFAULT_PREFIX + location.replace("\\", "/"))
+        elif ((get_platform() == OSPlatform.WINDOWS)
+              and (len(location) >= 3)
+              and (location[1] == ":")
+              and (location[2] in ("\\", "/"))):
+            self._uri = urlparse(Path(location).as_uri())
         else:
             self._uri = urlparse(location)
             if not self._uri.scheme:
@@ -171,7 +175,7 @@ class URIHandler:
         if self.is_local():
             return open(self.get_local_path(), "rb")
         else:
-            return urllib.urlopen(self._uri.geturl())
+            return urlopen(self._uri.geturl())
 
     def retrieve_remote_file(self, destination, callback=None):
         if callback:
@@ -179,9 +183,9 @@ class URIHandler:
         else:
             download_callback = None
         try:
-            urllib.urlretrieve(self.get_url(), destination, download_callback)
+            urlretrieve(self.get_url(), destination, download_callback)
             return True
-        except IOError:
+        except (IOError, OSError, URLError):
             return False
 
     def __eq__(self, other):
@@ -211,7 +215,7 @@ class URIHandler:
                 handle = self.open()
                 handle.close()
                 return True
-            except IOError:
+            except (IOError, OSError, URLError):
                 return False
 
     def is_writable(self):

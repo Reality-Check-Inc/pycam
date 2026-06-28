@@ -103,7 +103,7 @@ def import_model(filename, use_kdtree=True, callback=None, **kwargs):
     else:
         try:
             url_file = pycam.Utils.URIHandler(filename).open()
-            # urllib.urlopen objects do not support "seek" - so we need a buffered reader
+            # URL response objects do not support "seek" - so we need a buffered reader
             # Is there a better approach than consuming the whole file at once?
             f = BufferedReader(BytesIO(url_file.read()))
             url_file.close()
@@ -128,7 +128,9 @@ def import_model(filename, use_kdtree=True, callback=None, **kwargs):
         f.seek(HEADER_SIZE + COUNT_SIZE)
 
         for i in range(1, facet_count + 1):
-            if callback and callback():
+            if callback and (i == 1 or i % 100 == 0) and callback(
+                    text="Loading STL facet %d/%d" % (i, facet_count),
+                    percent=100.0 * i / facet_count):
                 raise AbortOperationException("STLImporter: load model operation cancelled")
             a1 = unpack("<f", f.read(4))[0]
             a2 = unpack("<f", f.read(4))[0]
@@ -167,8 +169,9 @@ def import_model(filename, use_kdtree=True, callback=None, **kwargs):
                 t = Triangle(p1, p3, p2)
             elif dotcross < 0:
                 if not normal_conflict_warning_seen:
-                    log.warn("Inconsistent normal/vertices found in facet definition %d of '%s'. "
-                             "Please validate the STL file!", i, filename)
+                    log.warn("STL facet normal disagrees with vertex order in facet %d of '%s'. "
+                             "Importing with corrected winding; validate the STL file if the "
+                             "model looks wrong.", i, filename)
                     normal_conflict_warning_seen = True
                 t = Triangle(p1, p2, p3)
             else:
@@ -203,7 +206,8 @@ def import_model(filename, use_kdtree=True, callback=None, **kwargs):
         current_line = 0
 
         for line in f:
-            if callback and callback():
+            if callback and (current_line == 0 or current_line % 500 == 0) and callback(
+                    text="Loading STL line %d" % current_line):
                 raise AbortOperationException("STLImporter: load model operation cancelled")
             current_line += 1
             m = solid.match(line)
@@ -263,8 +267,9 @@ def import_model(filename, use_kdtree=True, callback=None, **kwargs):
                     t = Triangle(p1, p3, p2, n)
                 elif dotcross < 0:
                     if not normal_conflict_warning_seen:
-                        log.warn("Inconsistent normal/vertices found in line %d of '%s'. Please "
-                                 "validate the STL file!", current_line, filename)
+                        log.warn("STL facet normal disagrees with vertex order near line %d of "
+                                 "'%s'. Importing with corrected winding; validate the STL file if "
+                                 "the model looks wrong.", current_line, filename)
                         normal_conflict_warning_seen = True
                     t = Triangle(p1, p2, p3, n)
                 else:

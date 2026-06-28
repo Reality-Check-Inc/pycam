@@ -1,3 +1,4 @@
 PyOpenGL
+PySide6
 PyYAML
 svg.path

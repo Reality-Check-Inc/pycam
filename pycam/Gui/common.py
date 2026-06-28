@@ -29,15 +29,12 @@ log = pycam.Utils.log.get_logger()
 
 
 DEPENDENCY_DESCRIPTION = {
-    "gtk": ("Python bindings for GTK+",
-            "Install the package 'python-gtk2'",
-            "see http://www.bonifazi.eu/appunti/pygtk_windows_installer.exe"),
+    "pyside6": ("Python bindings for Qt",
+                "Install the package 'PySide6'",
+                "Install the package 'PySide6'"),
     "opengl": ("Python bindings for OpenGL",
                "Install the package 'python-opengl'",
-               "see http://www.bonifazi.eu/appunti/pygtk_windows_installer.exe"),
-    "gtkgl": ("GTK extension for OpenGL",
-              "The OpenGL widget for GTK3 is not yet supported by pycam",
-              "code contributions are welcome - see http://pycam.sf.net/"),
+               "Install the package 'PyOpenGL'"),
     "gl": ("OpenGL support of graphic driver",
            "Your current graphic driver does not seem to support OpenGL.",
            ""),
@@ -45,136 +42,19 @@ DEPENDENCY_DESCRIPTION = {
 
 REQUIREMENTS_LINK = "http://pycam.sourceforge.net/requirements"
 
-# Usually the windows registry "HKEY_LOCAL_MACHINE/SOFTWARE/Gtk+/Path" contains
-# something like: C:\Programs\Common files\GTK
-# Afterwards we need to append "\bin" to get the library subdirectory.
-WINDOWS_GTK_REGISTRY_PATH = r"SOFTWARE\Gtk+"
-WINDOWS_GTK_REGISTRY_KEY = "Path"
-WINDOWS_GTK_LIB_SUBDIR = "bin"
-
-_WINDOWS_DLL_DIRECTORY_HANDLES = []
-
-
-def _prepend_env_path(name, path):
-    if not os.path.isdir(path):
-        return
-    current_paths = [item for item in os.environ.get(name, "").split(os.pathsep) if item]
-    if path not in current_paths:
-        os.environ[name] = os.pathsep.join([path] + current_paths)
-
-
-def _add_windows_dll_directory(path):
-    if not os.path.isdir(path):
-        return
-    _prepend_env_path("PATH", path)
-    if hasattr(os, "add_dll_directory"):
-        try:
-            handle = os.add_dll_directory(path)
-        except OSError:
-            return
-        _WINDOWS_DLL_DIRECTORY_HANDLES.append(handle)
-
-
-def configure_windows_gtk_runtime():
-    if not sys.platform.startswith("win"):
-        return
-    project_dir = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)),
-                                                os.pardir, os.pardir))
-    gtk_roots = [
-        os.environ.get("PYCAM_GTK_ROOT"),
-        os.path.join(project_dir, ".gvsbuild", "gtk", "x64", "release"),
-        os.path.join(os.environ.get("SystemDrive", "C:") + os.sep, "gtk-build", "gtk", "x64",
-                     "release"),
-        os.path.join(os.environ.get("SystemDrive", "C:") + os.sep, "gtk"),
-    ]
-    for gtk_root in gtk_roots:
-        if not gtk_root:
-            continue
-        gtk_root = os.path.realpath(gtk_root)
-        _add_windows_dll_directory(os.path.join(gtk_root, "bin"))
-        _prepend_env_path("FONTCONFIG_PATH", os.path.join(gtk_root, "etc", "fonts"))
-        _prepend_env_path("GDK_PIXBUF_MODULEDIR",
-                          os.path.join(gtk_root, "lib", "gdk-pixbuf-2.0", "2.10.0", "loaders"))
-        gdk_pixbuf_cache = os.path.join(gtk_root, "lib", "gdk-pixbuf-2.0", "2.10.0",
-                                        "loaders.cache")
-        if os.path.exists(gdk_pixbuf_cache):
-            os.environ.setdefault("GDK_PIXBUF_MODULE_FILE", gdk_pixbuf_cache)
-        _prepend_env_path("GI_TYPELIB_PATH", os.path.join(gtk_root, "lib", "girepository-1.0"))
-        _prepend_env_path("XDG_DATA_DIRS", os.path.join(gtk_root, "share"))
-
-
-configure_windows_gtk_runtime()
-
-
-def import_gtk_carefully():
-    """ especially for windows: try to locate required libraries manually, if
-    the import of GTK fails
-    """
-    configure_windows_gtk_runtime()
-    try:
-        import winreg
-        in_windows = True
-    except ImportError:
-        winreg = None
-        in_windows = False
-    try:
-        import gi
-        # avoid Gtk version warnings for later imports
-        gi.require_version("Gtk", "3.0")
-    except ImportError:
-        pass
-    if not in_windows:
-        # We are not in windows - thus we just try to import gtk without
-        # the need for any more manual preparations.
-        import gi.repository.Gtk  # noqa F401
-    else:
-        # We try to retrieve the GTK library directory from the registry before
-        # trying any import. Otherwise the user will always see a warning
-        # dialog regarding the missing libglib-2.0-0.dll file. This Windows
-        # warning dialog can't be suppressed - thus we should try to avoid it.
-        try:
-            reg_path = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, WINDOWS_GTK_REGISTRY_PATH)
-            gtk_dll_path = os.path.join(winreg.QueryValueEx(
-                reg_path, WINDOWS_GTK_REGISTRY_KEY)[0], WINDOWS_GTK_LIB_SUBDIR)
-            winreg.CloseKey(reg_path)
-        except OSError:
-            # GTK is probably not installed - the next import will fail.
-            pass
-        else:
-            # add the new path to the PATH environment variable
-            if "PATH" in os.environ:
-                if gtk_dll_path not in os.environ["PATH"].split(os.pathsep):
-                    # append the guessed path to the library search path
-                    os.environ["PATH"] += "%s%s" % (os.pathsep, gtk_dll_path)
-            else:
-                os.environ["PATH"] = gtk_dll_path
-        # everything should be prepared - now we try to import it again
-        import gi.repository.Gtk  # noqa F401
-
-
-def requirements_details_gtk():
+def requirements_details_qt():
     result = {}
     try:
-        import_gtk_carefully()
-        result["gtk"] = True
+        import PySide6  # noqa F401
+        result["pyside6"] = True
     except ImportError as err_msg:
-        log.error("Failed to import GTK: %s", str(err_msg))
-        result["gtk"] = False
+        log.error("Failed to import PySide6: %s", str(err_msg))
+        result["pyside6"] = False
     return result
 
 
-def recommends_details_gtk():
+def recommends_details_qt():
     result = {}
-    try:
-        import gtk.gtkgl  # noqa F401
-        result["gtkgl"] = True
-        result["gl"] = True
-    except ImportError as err_msg:
-        log.warn("Failed to import OpenGL for GTK (ImportError): %s", str(err_msg))
-        result["gtkgl"] = False
-    except RuntimeError as err_msg:
-        log.warn("Failed to import OpenGL for GTK (RuntimeError): %s", str(err_msg))
-        result["gl"] = False
     try:
         import OpenGL  # noqa F401
         result["opengl"] = True

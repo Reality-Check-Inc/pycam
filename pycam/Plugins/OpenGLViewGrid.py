@@ -16,54 +16,54 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
-
 import math
-
 import pycam.Plugins
 
-
 class OpenGLViewGrid(pycam.Plugins.PluginBase):
-
-    UI_FILE = "opengl_view_grid.ui"
-    DEPENDS = ["OpenGLWindow"]
-    CATEGORIES = ["Visualization", "OpenGL"]
+    DEPENDS = ['OpenGLWindow']
+    CATEGORIES = ['Visualization', 'OpenGL']
     MINOR_LINES = 5
     MAJOR_LINES = 1
 
     def setup(self):
-        if self.gui:
-            self.box = self.gui.get_object("GridSizeBox")
-            self.core.register_ui("opengl_window", "Grid", self.box, weight=30)
-            self.core.register_event("visual-item-updated", self._update_widget_state)
-        self.core.register_event("visualize-items", self.draw_grid)
-        self.core.get("register_display_item")("show_grid", "Show Base Grid", 80)
-        self.core.get("register_color")("color_grid", "Base Grid", 80)
-        self.core.emit_event("visual-item-updated")
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.box = self._qtwidgets.QWidget()
+            layout = self._qtwidgets.QFormLayout(self.box)
+            self.major_grid_label = self._qtwidgets.QLabel('')
+            self.minor_grid_label = self._qtwidgets.QLabel('')
+            layout.addRow('Major grid', self.major_grid_label)
+            layout.addRow('Minor grid', self.minor_grid_label)
+            self.core.register_ui('opengl_window', 'Grid', self.box, weight=30)
+            self.core.register_event('visual-item-updated', self._update_widget_state)
+        self.core.register_event('visualize-items', self.draw_grid)
+        self.core.get('register_display_item')('show_grid', 'Show Base Grid', 80)
+        self.core.get('register_color')('color_grid', 'Base Grid', 80)
+        self.core.emit_event('visual-item-updated')
         return True
 
     def teardown(self):
-        if self.gui:
-            self.core.unregister_event("visual-item-updated", self._update_widget_state)
-            self.core.unregister_ui("opengl_window", self.box)
-        self.core.unregister_event("visualize-items", self.draw_grid)
-        self.core.get("unregister_color")("color_grid")
-        self.core.get("unregister_display_item")("show_grid")
-        self.core.emit_event("visual-item-updated")
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.core.unregister_event('visual-item-updated', self._update_widget_state)
+            self.core.unregister_ui('opengl_window', self.box)
+        self.core.unregister_event('visualize-items', self.draw_grid)
+        self.core.get('unregister_color')('color_grid')
+        self.core.get('unregister_display_item')('show_grid')
+        self.core.emit_event('visual-item-updated')
 
     def _update_widget_state(self):
-        if self.core.get("show_grid"):
+        if self.core.get('show_grid'):
             self.box.show()
         else:
             self.box.hide()
 
     def draw_grid(self):
-        if not self.core.get("show_grid"):
+        if not self.core.get('show_grid'):
             return
         GL = self._GL
-        low, high = [None, None, None], [None, None, None]
-        self.core.call_chain("get_draw_dimension", low, high)
+        low, high = ([None, None, None], [None, None, None])
+        self.core.call_chain('get_draw_dimension', low, high)
         if None in low or None in high:
-            low, high = (0, 0, 0), (10, 10, 10)
+            low, high = ((0, 0, 0), (10, 10, 10))
         max_value = max(abs(low[0]), abs(low[1]), high[0], high[1])
         base_size = 10 ** int(math.log(max_value, 10))
         grid_size = math.ceil(float(max_value) / base_size) * base_size
@@ -73,14 +73,13 @@ class OpenGLViewGrid(pycam.Plugins.PluginBase):
         elif grid_size / base_size > 2.5:
             minor_distance *= 2.5
         major_skip = self.MINOR_LINES / self.MAJOR_LINES
-        if self.gui:
-            unit = self.core.get("unit_string")
-            self.gui.get_object("MajorGridSizeLabel").set_text(
-                "%g%s" % (minor_distance * major_skip, unit))
-            self.gui.get_object("MinorGridSizeLabel").set_text("%g%s" % (minor_distance, unit))
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            unit = self.core.get('unit_string')
+            self.major_grid_label.setText('%g%s' % (minor_distance * major_skip, unit))
+            self.minor_grid_label.setText('%g%s' % (minor_distance, unit))
         line_counter = int(math.ceil(grid_size / minor_distance))
-        color = self.core.get("color_grid")
-        GL.glColor4f(color["red"], color["green"], color["blue"], color["alpha"])
+        color = self.core.get('color_grid')
+        GL.glColor4f(color['red'], color['green'], color['blue'], color['alpha'])
         GL.glFinish()
         is_light = GL.glIsEnabled(GL.GL_LIGHTING)
         GL.glDisable(GL.GL_LIGHTING)
@@ -98,10 +97,10 @@ class OpenGLViewGrid(pycam.Plugins.PluginBase):
                 GL.glEnd()
                 GL.glLineWidth(3)
                 GL.glBegin(GL.GL_LINES)
-            if (index == 0) or ((index > 0) and (high[1] > 0)) or ((index < 0) and (low[1] < 0)):
+            if index == 0 or (index > 0 and high[1] > 0) or (index < 0 and low[1] < 0):
                 GL.glVertex3f(grid_low[0], position, 0)
                 GL.glVertex3f(grid_high[0], position, 0)
-            if (index == 0) or ((index > 0) and (high[0] > 0)) or ((index < 0) and (low[0] < 0)):
+            if index == 0 or (index > 0 and high[0] > 0) or (index < 0 and low[0] < 0):
                 GL.glVertex3f(position, grid_low[1], 0)
                 GL.glVertex3f(position, grid_high[1], 0)
             if index % major_skip == 0:

@@ -16,87 +16,94 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
-
-
 import pycam.Plugins
 
-
 class ModelPosition(pycam.Plugins.PluginBase):
-
-    UI_FILE = "model_position.ui"
-    DEPENDS = ["Models"]
-    CATEGORIES = ["Model"]
+    DEPENDS = ['Models']
+    CATEGORIES = ['Model']
 
     def setup(self):
-        if self.gui:
-            position_box = self.gui.get_object("ModelPositionBox")
-            position_box.unparent()
-            self._gtk_handlers = []
-            self.core.register_ui("model_handling", "Position", position_box, -20)
-            shift_button = self.gui.get_object("ShiftModelButton")
-            self._gtk_handlers.append((shift_button, "clicked", self._shift_model))
-            align_button = self.gui.get_object("AlignPositionButton")
-            self._gtk_handlers.append((align_button, "clicked", self._align_model))
-            # grab default button for shift/align controls
-            for axis in "XYZ":
-                obj = self.gui.get_object("ShiftPosition%s" % axis)
-                self._gtk_handlers.extend((
-                    (obj, "focus-in-event", lambda widget, data: shift_button.grab_default()),
-                    (obj, "focus-out-event",
-                     lambda widget, data: shift_button.get_toplevel().set_default(None))))
-            for axis in "XYZ":
-                for name_template in ("AlignPosition%s", "AlignPosition%sMin",
-                                      "AlignPosition%sCenter", "AlignPosition%sMax"):
-                    obj = self.gui.get_object(name_template % axis)
-                    self._gtk_handlers.extend((
-                        (obj, "focus-in-event", lambda widget, data: align_button.grab_default()),
-                        (obj, "focus-out-event",
-                         lambda widget, data: align_button.get_toplevel().set_default(None))))
-            self._event_handlers = (("model-selection-changed", self._update_position_widgets), )
-            self.register_gtk_handlers(self._gtk_handlers)
-            self.register_event_handlers(self._event_handlers)
-            self._update_position_widgets()
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self._setup_qt()
         return True
 
     def teardown(self):
-        if self.gui:
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
             self.unregister_event_handlers(self._event_handlers)
-            self.unregister_gtk_handlers(self._gtk_handlers)
-            self.core.unregister_ui("model_handling", self.gui.get_object("ModelPositionBox"))
+            self.core.unregister_ui('model_handling', self.position_box)
+
+    def _setup_qt(self):
+        self.position_box = self._qtwidgets.QWidget()
+        layout = self._qtwidgets.QVBoxLayout(self.position_box)
+        shift_group = self._qtwidgets.QGroupBox('Shift')
+        shift_layout = self._qtwidgets.QGridLayout(shift_group)
+        self.shift_controls = {}
+        for column, axis in enumerate('XYZ'):
+            shift_layout.addWidget(self._qtwidgets.QLabel(axis), 0, column)
+            control = self._qtwidgets.QDoubleSpinBox()
+            control.setRange(-1000000, 1000000)
+            control.setDecimals(4)
+            shift_layout.addWidget(control, 1, column)
+            self.shift_controls[axis] = control
+        shift_button = self._qtwidgets.QPushButton('Shift')
+        shift_button.clicked.connect(self._shift_model)
+        shift_layout.addWidget(shift_button, 1, 3)
+        layout.addWidget(shift_group)
+        align_group = self._qtwidgets.QGroupBox('Align')
+        align_layout = self._qtwidgets.QGridLayout(align_group)
+        self.align_controls = {}
+        self.align_checks = {}
+        for row, axis in enumerate('XYZ'):
+            align_layout.addWidget(self._qtwidgets.QLabel(axis), row, 0)
+            control = self._qtwidgets.QDoubleSpinBox()
+            control.setRange(-1000000, 1000000)
+            control.setDecimals(4)
+            align_layout.addWidget(control, row, 1)
+            self.align_controls[axis] = control
+            for column, (suffix, label) in enumerate((('Min', 'Min'), ('Center', 'Center'), ('Max', 'Max')), 2):
+                check = self._qtwidgets.QCheckBox(label)
+                align_layout.addWidget(check, row, column)
+                self.align_checks[axis, suffix] = check
+        align_button = self._qtwidgets.QPushButton('Align')
+        align_button.clicked.connect(self._align_model)
+        align_layout.addWidget(align_button, 3, 0, 1, 5)
+        layout.addWidget(align_group)
+        self.core.register_ui('model_handling', 'Position', self.position_box, -20)
+        self._event_handlers = (('model-selection-changed', self._update_position_widgets),)
+        self.register_event_handlers(self._event_handlers)
+        self._update_position_widgets()
 
     def _update_position_widgets(self):
-        widget = self.gui.get_object("ModelPositionBox")
-        if self.core.get("models").get_selected():
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            self.position_box.setVisible(bool(self.core.get('models').get_selected()))
+            return
+        if self.core.get('models').get_selected():
             widget.show()
         else:
             widget.hide()
 
     def _shift_model(self, widget=None):
-        models = self.core.get("models").get_selected()
+        models = self.core.get('models').get_selected()
         if not models:
             return
-        axes = [self.gui.get_object("ShiftPosition%s" % axis).get_value() for axis in "XYZ"]
-        shift_operation = {"action": "shift", "shift_target": "distance", "axes": axes}
+        if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+            axes = [self.shift_controls[axis].value() for axis in 'XYZ']
+        shift_operation = {'action': 'shift', 'shift_target': 'distance', 'axes': axes}
         for model in models:
-            model.extend_value("transformations", [shift_operation])
+            model.extend_value('transformations', [shift_operation])
 
     def _align_model(self, widget=None):
-        models = self.core.get("models").get_selected()
+        models = self.core.get('models').get_selected()
         if not models:
             return
         transformations = []
-        # collect transformations for min/center/max alignments
-        # Each alignment transformation is only added, if it was selected for at least one axis.
-        for obj_name_suffix, shift_target in (("Min", "align_min"),
-                                              ("Center", "center"),
-                                              ("Max", "align_max")):
+        for obj_name_suffix, shift_target in (('Min', 'align_min'), ('Center', 'center'), ('Max', 'align_max')):
             axes = [None, None, None]
-            for index, axis in enumerate("XYZ"):
-                objname = "AlignPosition%s%s" % (axis, obj_name_suffix)
-                if self.gui.get_object(objname).get_active():
-                    axes[index] = self.gui.get_object("AlignPosition%s" % axis).get_value()
-            if any(axis is not None for axis in axes):
-                transformations.append(
-                    {"action": "shift", "shift_target": shift_target, "axes": axes})
+            for index, axis in enumerate('XYZ'):
+                if self.core.get('gui_backend') == 'qt' and self._qtwidgets:
+                    if self.align_checks[axis, obj_name_suffix].isChecked():
+                        axes[index] = self.align_controls[axis].value()
+            if any((axis is not None for axis in axes)):
+                transformations.append({'action': 'shift', 'shift_target': shift_target, 'axes': axes})
         for model in models:
-            model.extend_value("transformations", transformations)
+            model.extend_value('transformations', transformations)

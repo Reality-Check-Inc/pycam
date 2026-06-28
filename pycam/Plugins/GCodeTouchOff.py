@@ -18,8 +18,8 @@ along with PyCAM.  If not, see <http://www.gnu.org/licenses/>.
 """
 
 import pycam.Plugins
+import pycam.Gui.ControlsQt as controls
 import pycam.Utils.log
-from pycam.Gui.ControlsGTK import InputCheckBox, InputChoice, InputNumber
 
 _log = pycam.Utils.log.get_logger()
 
@@ -32,33 +32,35 @@ class GCodeTouchOff(pycam.Plugins.PluginBase):
     CATEGORIES = ["GCode"]
     CONTROL_MAP = {
         "on_startup": ("Touch off on startup (initializes coordinate system for Z)", False, 10,
-                       InputCheckBox, [], {}),
+                       "InputCheckBox", [], {}),
         "on_tool_change": ("Measure and compensate tool length on tool change", False, 20,
-                           InputCheckBox, [], {}),
+                            "InputCheckBox", [], {}),
         "location_selector": ("Touch probe position", "startup", 30,
-                              InputChoice, [(("Initial location (at startup)", "startup"),
-                                             ("Fixed location (absolute)", "absolute"))], {}),
-        "probe_position_x": ("Fixed probe position X", 0, 35, InputNumber, [], {"digits": 3}),
-        "probe_position_y": ("Fixed probe position Y", 0, 36, InputNumber, [], {"digits": 3}),
-        "probe_position_z": ("Fixed probe position Z", 0, 37, InputNumber, [], {"digits": 3}),
-        "rapid_move_down": ("Rapid move down distance", 0.0, 50, InputNumber, [], {"digits": 1}),
-        "slow_move_down": ("Probing distance (limit)", 0.1, 60, InputNumber, [], {"digits": 0}),
-        "slow_move_speed": ("Probing speed", 100, 70, InputNumber, [], {"digits": 3, "lower": 1}),
-        "probe_level_z": ("Z level of touch probe", 0.0, 80, InputNumber, [], {"digits": 3})}
+                               "InputChoice", [(("Initial location (at startup)", "startup"),
+                                                ("Fixed location (absolute)", "absolute"))], {}),
+        "probe_position_x": ("Fixed probe position X", 0, 35, "InputNumber", [], {"digits": 3}),
+        "probe_position_y": ("Fixed probe position Y", 0, 36, "InputNumber", [], {"digits": 3}),
+        "probe_position_z": ("Fixed probe position Z", 0, 37, "InputNumber", [], {"digits": 3}),
+        "rapid_move_down": ("Rapid move down distance", 0.0, 50, "InputNumber", [], {"digits": 1}),
+        "slow_move_down": ("Probing distance (limit)", 0.1, 60, "InputNumber", [], {"digits": 0}),
+        "slow_move_speed": ("Probing speed", 100, 70, "InputNumber", [], {"digits": 3, "lower": 1}),
+        "probe_level_z": ("Z level of touch probe", 0.0, 80, "InputNumber", [], {"digits": 3})}
 
     def setup(self):
         self.controls = {}
         self.core.get("register_parameter")("toolpath_profile", "touch_off", None,
                                             get_func=self._get_control_values,
                                             set_func=self._set_control_values)
-        self._table = pycam.Gui.ControlsGTK.ParameterSection()
+        self._table = controls.ParameterSection()
         self.core.register_ui("gcode_preferences", "Touch Off", self._table.get_widget(),
                               weight=70)
         self.core.register_ui_section("gcode_touch_off", self._table.add_widget,
                                       self._table.clear_widgets)
-        for name, (label, start, weight, input_class, args, kwargs) in self.CONTROL_MAP.items():
+        for name, (label, start, weight, input_class_name, args, kwargs) in \
+                self.CONTROL_MAP.items():
             all_kw_args = dict(kwargs)
             all_kw_args.update({"change_handler": self.update_widgets, "start": start})
+            input_class = getattr(controls, input_class_name)
             control = input_class(*args, **all_kw_args)
             self.core.register_ui("gcode_touch_off", label, control.get_widget(), weight=weight)
             self.controls[name] = control
@@ -86,8 +88,7 @@ class GCodeTouchOff(pycam.Plugins.PluginBase):
         else:
             for key, value in params.items():
                 self.controls[key].set_value(value)
-        if self.gui:
-            self.update_widgets()
+        self.update_widgets()
 
     def update_widgets(self, widget=None):
         self._table.get_widget().show()
